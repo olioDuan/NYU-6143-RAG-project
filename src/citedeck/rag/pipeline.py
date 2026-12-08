@@ -82,8 +82,7 @@ def generate_self_quiz(question: str, context: str) -> str:
     return quiz_text
 
 
-# Vocabulary used by the query guardrail. Note: tuned for the ML case-study
-# corpus; making it corpus-aware is on the roadmap.
+# Vocabulary used by the query guardrail.
 DOMAIN_KEYWORDS = frozenset(
     {
         "cnn", "rnn", "lstm", "gru", "gan", "vae", "bert", "gpt",

@@ -15,6 +15,7 @@ Restructuring release. Retrieval, chunking, prompts and the answer/quiz flow are
 - Configuration through `CITEDECK_*` environment variables / `.env`, plus a
   `configs/ml-course.env` profile for the original case study.
 - Two small original sample decks and a matching question set, so a fresh clone runs end to end.
+- ML-course retrieval benchmark (`data/benchmarks/`) with a reproducible profile.
 - Test suite (config, cleaning, guardrail, pipeline flow with a mocked LLM, evaluation,
   CLI) and GitHub Actions CI (ruff + pytest on Python 3.10 and 3.12).
 - `Makefile`, `.env.example`, `docs/ARCHITECTURE.md`, `docs/EVALUATION.md`, `README_CN.md`.

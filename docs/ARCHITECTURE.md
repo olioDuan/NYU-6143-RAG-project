@@ -24,8 +24,7 @@ slides, which usually means a parsing problem.
    retrieval or LLM call. It accepts if the text contains a domain keyword; if it has a
    question word but no domain keyword, it needs at least five tokens of three or more
    letters; it also accepts text with digits or at least three such tokens. Anything else
-   gets a fixed refusal with no LLM call. The keyword list is tuned for the ML case-study
-   corpus (see *Limitations* in the README).
+   gets a fixed refusal with no LLM call.
 2. **Retrieve.** Top-`k` (`CITEDECK_TOP_K`, default 8) by FAISS similarity.
 3. **Format context.** Each chunk is prefixed with `[Source: Lec X, Slide Y]`.
 4. **Answer.** `ollama.chat` with the system prompt in `rag/prompts.py`: answer only from

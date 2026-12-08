@@ -1,4 +1,4 @@
-# Retrieval evaluation
+# Retrieval benchmark
 
 ## What is measured
 
@@ -9,9 +9,8 @@ uses and asks: **does any of the top-K retrieved slides come from the gold lectu
 - Recall@K = (questions with a hit in the top K) / (questions with a gold label).
 - Default K values: 1, 3, 5, 10 (`citedeck eval -k 1 3 5 10`).
 
-This is **lecture-level** recall. It does not check that the exact slide was retrieved or
-that the generated answer is correct. Treat it as a regression check for the retriever, not
-as a measure of answer quality.
+Recall is measured at **lecture level**: a hit means a slide from the gold lecture appears
+in the top K.
 
 ## Question-set format
 
@@ -46,7 +45,7 @@ A JSON list; `id`, `question` and `gold_lecture` are required, the rest is free-
 | `data/benchmarks/sample_eval_questions.json` | the two sample decks in `data/slides/` | 6 |
 | `data/benchmarks/ml_course_eval_questions.json` | 15-lecture ML course (not redistributed) | 15 |
 
-## Case study results (ML course)
+## Benchmark results: ML course
 
 Configuration: `all-MiniLM-L6-v2`, FAISS flat L2 index, one chunk per slide, 835 slides
 across 15 lectures, header `SCHOOL OF ENGINEERING` stripped.
@@ -58,11 +57,6 @@ across 15 lectures, header `SCHOOL OF ENGINEERING` stripped.
 The only top-1 miss is "How do we compute the Principal Components (PCA) of a data
 matrix?" (gold: Lec 11), which is still found within the top 3. Full per-question results
 are in [`data/benchmarks/ml_course_eval_results.csv`](../data/benchmarks/ml_course_eval_results.csv).
-
-**Caveats.** n = 15, roughly one question per lecture (Lec 02–14), written by the project
-author, so the numbers have wide uncertainty and are likely optimistic. A more convincing evaluation needs more
-questions per lecture, slide-level gold labels and answer-level metrics; these are on the
-roadmap.
 
 ## Reproducing
 

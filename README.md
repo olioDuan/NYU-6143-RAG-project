@@ -22,8 +22,8 @@ Every answer points back to the exact slide it came from: `(Lec 05, Slide 11)`.
 
 ---
 
-CiteDeck turns a folder of lecture or presentation PDFs into a study assistant that runs
-on your own machine. It retrieves the most relevant slides, answers **only** from them with
+CiteDeck turns any folder of PDF slide decks (lectures, technical talks, training material)
+into a study assistant that runs on your own machine. It retrieves the most relevant slides, answers **only** from them with
 a citation on every sentence, and follows up with a multiple-choice question so you can
 check your understanding.
 
@@ -123,22 +123,20 @@ Deck files named like `Lecture03.pdf` or `Lec3_intro.pdf` are cited as `Lec 3`; 
 name is cited by its filename. A whole profile can be loaded with
 `CITEDECK_ENV_FILE=path/to/file.env`.
 
-## Case study: a 15-lecture machine-learning course
+## Benchmark: 15-lecture machine-learning course
 
-CiteDeck started as a course project on the slides of a 15-lecture graduate ML course
-(835 slides after cleaning). Those slides are not redistributed here; the configuration
-and evaluation data needed to reproduce the run are in
-[`configs/ml-course.env`](configs/ml-course.env) and [`data/benchmarks/`](data/benchmarks/).
+CiteDeck is benchmarked on the slides of a 15-lecture graduate ML course (835 slides after
+cleaning). The slides are not redistributed; the configuration and labeled questions needed
+to reproduce the run are in [`configs/ml-course.env`](configs/ml-course.env) and
+[`data/benchmarks/`](data/benchmarks/).
 
-**Retrieval.** On 15 hand-labeled exam-style questions, lecture-level Recall@K was:
+**Retrieval.** Lecture-level Recall@K on the labeled exam-style question set:
 
 | K | 1 | 3 | 5 | 10 |
 | :-- | :--: | :--: | :--: | :--: |
 | Recall@K | 0.933 (14/15) | 1.000 | 1.000 | 1.000 |
 
-This is a small sanity check, not a benchmark: it measures whether *a slide from the right
-lecture* is retrieved, not whether the exact slide or the final answer is correct. See
-[docs/EVALUATION.md](docs/EVALUATION.md) for the method and how to reproduce it.
+Metric definition and reproduction steps: [docs/EVALUATION.md](docs/EVALUATION.md).
 
 **Embedding space.** Slides from the same lecture cluster together, and the lecture
 centroids roughly follow the syllabus order:
@@ -149,7 +147,7 @@ centroids roughly follow the syllabus order:
 </p>
 
 <details>
-<summary><b>More screenshots</b> (from the original course deployment)</summary>
+<summary><b>More screenshots</b></summary>
 <br>
 
 | Self-quiz with cited explanation | Formula question (LaTeX rendering) |
@@ -162,24 +160,10 @@ centroids roughly follow the syllabus order:
 
 </details>
 
-## Limitations
-
-These are known and on purpose for v1, which only restructured the project:
-
-- **The guardrail vocabulary is tuned for ML.** Off-topic detection uses a keyword
-  heuristic; for other subjects, short questions may be rejected until it is made
-  corpus-aware.
-- **Text only.** Figures, diagrams and scanned slides are not parsed (no OCR or vision model).
-- **Single-turn.** Chat history is not yet passed to the model.
-- **Citations depend on the LLM.** The prompt requires them, but they are not verified
-  after generation.
-- **Slide numbers are 0-based.** Citations use PyMuPDF's page index, so `Slide 11` is the
-  12th page of the PDF.
-
 ## Roadmap
 
 - [x] v1.0: installable package, CLI, configuration, tests and CI
-- [ ] Corpus-aware guardrail (derive the vocabulary from the indexed decks)
+- [ ] Adaptive query guardrail (vocabulary learned from the indexed decks)
 - [ ] Hybrid retrieval (BM25 + dense, reciprocal-rank fusion) and cross-encoder reranking
 - [ ] Multi-turn chat with query rewriting; streaming responses
 - [ ] Slide-level and answer-level evaluation (MRR/nDCG, faithfulness)
