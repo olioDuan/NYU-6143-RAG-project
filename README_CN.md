@@ -188,4 +188,4 @@ make lint test     # ruff + pytest，无需 Ollama 或下载模型
 
 ## 许可证
 
-[Apache-2.0](LICENSE)。© [Wenbo (Alfred) Duan](https://github.com/olioDuan)。
+[Apache-2.0](LICENSE) © [Wenbo (Alfred) Duan](https://github.com/olioDuan)。
