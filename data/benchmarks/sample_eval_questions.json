@@ -1,0 +1,44 @@
+[
+    {
+        "id": 1,
+        "question": "Which parameters are estimated in simple linear regression?",
+        "gold_lecture": "Lec 01",
+        "type": "concept",
+        "note": "Keywords: intercept, slope, beta0, beta1"
+    },
+    {
+        "id": 2,
+        "question": "How is the linear regression model written in matrix notation?",
+        "gold_lecture": "Lec 01",
+        "type": "formula",
+        "note": "Keywords: design matrix, y_hat = A beta"
+    },
+    {
+        "id": 3,
+        "question": "What is the difference between training error and test error?",
+        "gold_lecture": "Lec 01",
+        "type": "concept",
+        "note": "Keywords: generalization, unseen data"
+    },
+    {
+        "id": 4,
+        "question": "What is the gradient descent update rule?",
+        "gold_lecture": "Lec 02",
+        "type": "algorithm",
+        "note": "Keywords: learning rate, step size"
+    },
+    {
+        "id": 5,
+        "question": "How does SGD differ from mini-batch gradient descent?",
+        "gold_lecture": "Lec 02",
+        "type": "comparison",
+        "note": "Keywords: single sample, batch, epoch"
+    },
+    {
+        "id": 6,
+        "question": "When should gradient descent stop?",
+        "gold_lecture": "Lec 02",
+        "type": "concept",
+        "note": "Keywords: gradient norm, early stopping"
+    }
+]

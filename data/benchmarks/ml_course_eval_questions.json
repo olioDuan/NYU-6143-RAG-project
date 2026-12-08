@@ -4,7 +4,7 @@
         "question": "What parameters are estimated in a Simple Linear Regression model?",
         "gold_lecture": "Lec 02",
         "type": "concept",
-        "note": "Keywords: intercept, sleep, beta0, beta1"
+        "note": "Keywords: intercept, slope, beta0, beta1"
     },
     {
         "id": 2,

@@ -1,13 +1,13 @@
-langchain
-langchain-core
-langchain-community
-faiss-cpu
-pymupdf
-gradio
-matplotlib
-scikit-learn
-pandas
-sentence-transformers
-numpy
-ollama
-tqdm
+# Runtime dependencies (mirrors [project.dependencies] in pyproject.toml).
+# Preferred install: `pip install -e .`  (adds the `citedeck` command)
+langchain-core>=0.3,<2
+langchain-community>=0.3,<0.5
+faiss-cpu>=1.8,<2
+pymupdf>=1.24,<3
+sentence-transformers>=2.6,<7
+ollama>=0.4,<1
+gradio>=5.0,<7
+numpy>=1.26,<3
+scikit-learn>=1.4,<2
+matplotlib>=3.8,<4
+python-dotenv>=1.0,<2

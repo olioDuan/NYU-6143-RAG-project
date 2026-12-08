@@ -1,10 +1,10 @@
 # Code of Conduct
 
-This project follows a simple code of conduct:
+This project follows the [Contributor Covenant, version 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
 
-- Be respectful and inclusive.
-- Use welcoming and inclusive language.
-- Accept constructive criticism.
-- Focus on what is best for the community.
+In short: be respectful and inclusive, welcome newcomers, accept constructive criticism
+gracefully, and focus on what is best for the community.
 
-If you observe unacceptable behavior, please report it to: `alfred.dwb@gmail.com`.
+Instances of unacceptable behavior may be reported privately to the maintainer,
+[@olioDuan](https://github.com/olioDuan), through the contact options on their GitHub
+profile. All reports will be reviewed and handled confidentially.

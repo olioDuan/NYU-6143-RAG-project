@@ -1,11 +1,34 @@
-# Python cache / venv
-.venv/
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
 
-# OS / editor junk
+# Local config
+.env
+
+# OS / editors
 .DS_Store
 Thumbs.db
+.idea/
+.vscode/
 
-# Jupyter / misc (如果有)
-.ipynb_checkpoints/
+# Your own slide decks (only the bundled samples are tracked)
+data/slides/*
+!data/slides/.gitkeep
+!data/slides/Lecture01-Linear-Regression.pdf
+!data/slides/Lecture02-Gradient-Descent.pdf
+data/corpora/
+
+# Generated at runtime
+data/indexes/*
+!data/indexes/.gitkeep
+data/artifacts/*
+!data/artifacts/.gitkeep

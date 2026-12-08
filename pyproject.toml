@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "citedeck"
+dynamic = ["version"]
+description = "Local, citation-grounded QA and self-quizzing over PDF slide decks (FAISS + Ollama)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+authors = [{ name = "Wenbo (Alfred) Duan" }]
+keywords = ["rag", "faiss", "ollama", "deepseek-r1", "gradio", "local-llm", "slides", "education"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "langchain-core>=0.3,<2",
+    "langchain-community>=0.3,<0.5",
+    "faiss-cpu>=1.8,<2",
+    "pymupdf>=1.24,<3",
+    "sentence-transformers>=2.6,<7",
+    "ollama>=0.4,<1",
+    "gradio>=5.0,<7",
+    "numpy>=1.26,<3",
+    "scikit-learn>=1.4,<2",
+    "matplotlib>=3.8,<4",
+    "python-dotenv>=1.0,<2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "reportlab>=4"]
+
+[project.scripts]
+citedeck = "citedeck.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/olioDuan/CiteDeck"
+Issues = "https://github.com/olioDuan/CiteDeck/issues"
+
+[tool.setuptools.dynamic]
+version = { attr = "citedeck.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+ignore = [
+    "B905",    # zip(strict=...) not needed for equal-length internal lists
+    "SIM105",  # explicit try/except/pass reads fine here
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]
