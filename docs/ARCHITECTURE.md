@@ -1,66 +1,72 @@
 # Architecture
 
-CiteDeck has three pipelines that share one loader, one embedding model and one index.
+```text
+src/citedeck/
+├── cli.py              citedeck index | serve | eval | viz
+├── config.py           settings from CITEDECK_* variables and .env
+├── ingestion/
+│   ├── loader.py       PDF -> list of Slide
+│   ├── embedder.py     sentence-transformers
+│   ├── index.py        SlideIndex: FAISS vectors + slides
+│   └── build.py        the index command
+├── rag/
+│   ├── guardrail.py    is this question about the slides?
+│   ├── prompts.py
+│   ├── llm.py          Ollama streaming and output cleanup
+│   ├── citations.py    parse citations, match them to slides
+│   └── pipeline.py     ties the above together
+├── evaluation/         retrieval scores and plots
+└── ui/gradio_app.py
+```
 
-## 1. Offline indexing: `citedeck index`
+## Indexing
 
-| Step | Module | Notes |
-| :-- | :-- | :-- |
-| Load PDFs | `ingestion/loader.py` | `PyMuPDFLoader`; every `*.pdf` directly inside `CITEDECK_SLIDES_DIR` |
-| Clean text | `clean_page_text` | Drops blank lines, bare page numbers / `Page x of y`, ≤2-char non-alphabetic fragments, and lines containing any `CITEDECK_STRIP_HEADER_PATTERNS` entry. Deliberately conservative, because earlier aggressive cleaning removed key terms. |
-| Chunk | — | **One slide = one chunk.** No fixed-size splitting, so each chunk has exactly one `(deck, page)` identity. Empty slides are skipped. |
-| Metadata | `load_all_slides` | `source` (file name), `lecture` (`Lec N` parsed from the file name, else the file stem), `page` (0-based page index) |
-| Embed | `ingestion/embedder.py` | `HuggingFaceEmbeddings(all-MiniLM-L6-v2)`, 384-dim |
-| Index | `ingestion/indexer.py` | `FAISS.from_documents`, saved to `CITEDECK_INDEX_DIR/CITEDECK_INDEX_NAME` |
+`load_slides` opens every PDF directly inside the slides folder with PyMuPDF. Each page with
+text on it becomes one `Slide(text, deck, page, source)`. Pages are numbered from 1, the same
+as in a PDF viewer. Files that are broken or password protected are logged and skipped.
 
-`build.py` also logs a per-deck slide count and warns about decks with fewer than five
-slides, which usually means a parsing problem.
+Cleaning removes blank lines, page numbers, one- or two-character symbols and any line that
+contains an entry of `CITEDECK_STRIP_HEADER_PATTERNS`. It is deliberately mild: an earlier,
+stricter version threw away key terms.
 
-## 2. Question answering: `citedeck serve`
+The deck label comes from the file name. `Lecture03_intro.pdf` becomes `Lec 03`, other names
+are used as they are. If two files would both be `Lec 03`, both fall back to the file name so
+a citation always points to one file.
 
-`rag/pipeline.py::rag_answer` runs this sequence for each chat message:
+The index is a folder with two files: `index.faiss` (flat L2) and `slides.json`. The JSON also
+records the embedding model, and loading fails with a clear message if it differs from the
+configured one.
 
-1. **Guardrail** (`is_valid_question`). A cheap lexical heuristic that runs before any
-   retrieval or LLM call. It accepts if the text contains a domain keyword; if it has a
-   question word but no domain keyword, it needs at least five tokens of three or more
-   letters; it also accepts text with digits or at least three such tokens. Anything else
-   gets a fixed refusal with no LLM call.
-2. **Retrieve.** Top-`k` (`CITEDECK_TOP_K`, default 8) by FAISS similarity.
-3. **Format context.** Each chunk is prefixed with `[Source: Lec X, Slide Y]`.
-4. **Answer.** `ollama.chat` with the system prompt in `rag/prompts.py`: answer only from
-   context, say "cannot answer" otherwise, cite every sentence, use `$$…$$` LaTeX.
-   `<think>…</think>` blocks from DeepSeek-R1 are removed, and single `$` is promoted to
-   `$$` so Gradio renders the math.
-5. **Self-quiz.** If quizzes are enabled, something was retrieved and the answer does not
-   contain "cannot answer", a second `ollama.chat` call produces one A–D question with the
-   correct answer and a cited explanation. Otherwise a "Self-Quiz: Not available" note is
-   appended.
+## Answering
 
-The Gradio app (`ui/gradio_app.py`) wraps this in a `ChatInterface` and adds two
-diagnostic tabs. It loads the index once at startup and refuses to start, with a clear
-message, if the index is missing.
+`answer_question` is a generator, so the UI can show the answer while it is being written.
 
-## 3. Diagnostics
+1. **Guardrail.** The question passes if any of its content words occurs in the slides.
+   Prefixes and small typos count. So do questions with digits, and Chinese, Japanese or
+   Korean text, which can't be split into words this way. Anything else gets a short reply
+   listing the indexed decks, without calling the LLM.
+2. **Retrieve** the `CITEDECK_TOP_K` nearest slides.
+3. **Generate.** Each slide goes into the prompt under a `[Source: Lec 02, Slide 3]` line and
+   the model is told to put that label after every sentence. The `<think>` part of reasoning
+   models is hidden.
+4. **Check citations.** Every `(deck, slide)` pair in the answer is looked up among the
+   retrieved slides. Matches are shown next to the chat. The rest, or a complete lack of
+   citations, puts a "Check this" note under the answer.
+5. **Quiz.** A second call writes one multiple-choice question from the same slides. It is
+   skipped when the model said it can't answer.
 
-- `evaluation/retrieval_eval.py`: lecture-level Recall@K over a labeled JSON question set.
-  Writes a per-question CSV to `CITEDECK_ARTIFACTS_DIR`. See [EVALUATION.md](EVALUATION.md).
-- `evaluation/visualize.py`: re-embeds all slides, fits a 2-component PCA
-  (`random_state=42`) and saves a per-slide scatter plot and a per-deck centroid plot.
+The context window is set explicitly (`CITEDECK_NUM_CTX`). Ollama cuts longer prompts
+without telling you, and its default leaves little room for eight dense slides plus the
+model's reasoning.
 
-The UI's PCA and Evaluation tabs show cached artifacts when they exist and recompute only
-when you press *Refresh*.
+## Why it is built this way
 
-## Configuration
+**One slide per chunk.** Fixed-size chunks would cross slide borders and make citations
+vague. The cost is that a very dense slide gets a single, blurry embedding.
 
-`config.py` builds an immutable `Settings` object at import time from `CITEDECK_*`
-environment variables, after loading `.env` (or the file named by `CITEDECK_ENV_FILE`).
-Relative paths are resolved against the current working directory.
+**Two LLM calls.** Asking for the answer and the quiz in one prompt made both harder to
+control. Two short prompts are easier to change, and the quiz can be turned off.
 
-## Design choices worth knowing
-
-- **Slide-sized chunks** trade recall on very dense slides for exact, unambiguous citations.
-  On lecture decks this works well because a slide is already a self-contained unit.
-- **The guardrail runs before retrieval** so that junk input never costs an LLM call and
-  never produces a misleading quiz.
-- **Two LLM calls instead of one** keep the answer prompt and the quiz prompt simple and
-  independently controllable (`CITEDECK_QUIZ_ENABLED`).
+**No framework.** The project used LangChain at first, but only for a document class and thin
+wrappers around FAISS and PyMuPDF. Calling those directly took less code, and the index no
+longer has to be unpickled.

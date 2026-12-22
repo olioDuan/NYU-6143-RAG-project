@@ -1,71 +1,51 @@
-# Retrieval benchmark
+# Evaluating retrieval
 
-## What is measured
+`citedeck eval` sends a list of questions through the same search the app uses and checks how
+high the right slides rank.
 
-`citedeck eval` runs every question in a labeled set through the same retriever the app
-uses and asks: **does any of the top-K retrieved slides come from the gold lecture?**
+- **Recall@K (deck):** share of questions with a slide from the right deck in the top K.
+- **MRR:** mean of 1 / rank of the first slide from the right deck.
+- **Recall@K (slide):** same as the first, but only the exact slide counts. Reported when the
+  questions have slide labels.
 
-- Labels are normalized to `lec-N` (`Lec 03`, `lec3` and `Lecture3` all become `lec-3`).
-- Recall@K = (questions with a hit in the top K) / (questions with a gold label).
-- Default K values: 1, 3, 5, 10 (`citedeck eval -k 1 3 5 10`).
+It says nothing about the generated answers.
 
-Recall is measured at **lecture level**: a hit means a slide from the gold lecture appears
-in the top K.
+## Scoring your own slides
 
-## Question-set format
-
-A JSON list; `id`, `question` and `gold_lecture` are required, the rest is free-form.
+Write a JSON list and point `CITEDECK_EVAL_QUESTIONS` at it:
 
 ```json
 [
   {
     "id": 1,
-    "question": "What parameters are estimated in a Simple Linear Regression model?",
-    "gold_lecture": "Lec 02",
-    "type": "concept",
-    "note": "Keywords: intercept, slope, beta0, beta1"
+    "question": "What does detached HEAD mean?",
+    "gold_deck": "Git Internals",
+    "gold_slides": [4]
   }
 ]
 ```
 
-## Output
+`question` and `gold_deck` are required. `gold_deck` is the label CiteDeck uses in citations
+(`Lec 3`, `lec03` and `Lecture 3` are treated as the same). `gold_slides` is optional and
+lists every slide you would accept.
 
-`data/artifacts/retrieval_eval_results.csv`, one row per question:
+Per-question results go to `data/artifacts/<index name>/retrieval_results.csv`.
 
-| column | meaning |
-| :-- | :-- |
-| `gold_lecture`, `gold_lecture_norm` | label as written and normalized |
-| `top_lectures_raw`, `top_lectures_norm` | lectures of the top-max(K) retrieved slides, in rank order |
-| `hit@K` | 1 if the gold lecture is in the top K |
+## Machine-learning decks
 
-## Bundled question sets
-
-| File | Corpus | Size |
-| :-- | :-- | :-- |
-| `data/benchmarks/sample_eval_questions.json` | the two sample decks in `data/slides/` | 6 |
-| `data/benchmarks/ml_course_eval_questions.json` | 15-lecture ML course (not redistributed) | 15 |
-
-## Benchmark results: ML course
-
-Configuration: `all-MiniLM-L6-v2`, FAISS flat L2 index, one chunk per slide, 835 slides
-across 15 lectures, header `SCHOOL OF ENGINEERING` stripped.
+15 decks, 835 slides, 15 questions, `all-MiniLM-L6-v2`:
 
 | K | 1 | 3 | 5 | 10 |
 | :-- | :--: | :--: | :--: | :--: |
-| Recall@K | 0.933 | 1.000 | 1.000 | 1.000 |
+| Recall@K (deck) | 0.933 | 1.000 | 1.000 | 1.000 |
 
-The only top-1 miss is "How do we compute the Principal Components (PCA) of a data
-matrix?" (gold: Lec 11), which is still found within the top 3. Full per-question results
-are in [`data/benchmarks/ml_course_eval_results.csv`](../data/benchmarks/ml_course_eval_results.csv).
+MRR is 0.956. The one question that misses at K = 1 is "How do we compute the Principal
+Components (PCA) of a data matrix?", where the right deck comes third.
 
-## Reproducing
+The questions and per-question ranks are in `data/benchmarks/`. The slides are not
+redistributed. With your own copy in `data/corpora/ml-decks/`:
 
 ```bash
-# 1. put your copies of the lecture PDFs in data/corpora/ml-course/
-# 2. build the index and evaluate with the case-study profile
-CITEDECK_ENV_FILE=configs/ml-course.env citedeck index
-CITEDECK_ENV_FILE=configs/ml-course.env citedeck eval
+CITEDECK_ENV_FILE=configs/ml-decks.env citedeck index
+CITEDECK_ENV_FILE=configs/ml-decks.env citedeck eval
 ```
-
-Text extraction can differ slightly between PyMuPDF versions (for example, whitespace
-around math glyphs), so rebuilt indexes may not be byte-identical to the original.
