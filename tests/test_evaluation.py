@@ -1,63 +1,79 @@
+import csv
 import json
-from pathlib import Path
 
 import pytest
 
-from citedeck.evaluation.retrieval_eval import load_eval_questions, normalize_lecture_label
-from citedeck.ui.gradio_app import _compute_recall
+from citedeck.errors import CiteDeckError
+from citedeck.evaluation.plots import plot_embedding_map, plot_recall
+from citedeck.evaluation.retrieval import Scores, evaluate, load_questions, summarize, write_csv
+from citedeck.ingestion.index import SlideIndex
+from conftest import REPO_ROOT
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-
-
-@pytest.mark.parametrize(
-    ("label", "expected"),
-    [
-        ("Lec 3", "lec-3"),
-        ("lec03", "lec-3"),
-        ("Lecture3", "lec-3"),
-        ("Lec 03", "lec-3"),
-        ("Intro", "intro"),
-        ("   ", None),
-        (None, None),
-    ],
-)
-def test_normalize_lecture_label(label, expected):
-    assert normalize_lecture_label(label) == expected
+BENCHMARKS = REPO_ROOT / "data" / "benchmarks"
 
 
-def test_compute_recall():
-    headers = ["id", "hit@1", "hit@3", "note"]
-    rows = [["1", "1", "1", "x"], ["2", "0", "1", "y"], ["3", "0", "0", "z"], ["4", "1", "1", ""]]
-    assert _compute_recall(headers, rows) == {1: 0.5, 3: 0.75}
+def test_scores_on_the_sample_decks(sample_index, tmp_path):
+    questions = load_questions(BENCHMARKS / "sample_questions.json")
+    rows = evaluate(sample_index, questions, ks=[1, 5])
+    scores = summarize(rows, [1, 5])
+    assert scores.questions == len(questions)
+    assert scores.recall[1] <= scores.recall[5]
+    assert scores.slide_recall[5] <= scores.recall[5]
+
+    write_csv(rows, tmp_path / "out.csv")
+    with open(tmp_path / "out.csv", encoding="utf-8") as f:
+        assert len(list(csv.DictReader(f))) == len(questions)
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
-        "data/benchmarks/sample_eval_questions.json",
-        "data/benchmarks/ml_course_eval_questions.json",
-    ],
-)
-def test_benchmark_files_are_well_formed(path):
-    items = load_eval_questions(REPO_ROOT / path)
-    assert items
-    ids = [it["id"] for it in items]
-    assert len(ids) == len(set(ids))
-    for it in items:
-        assert it["question"].strip()
-        assert normalize_lecture_label(it["gold_lecture"]).startswith("lec-")
+def test_summarize():
+    rows = [
+        {"deck_rank": 1, "slide_rank": 2, "gold_slides": [4]},
+        {"deck_rank": 4, "slide_rank": None, "gold_slides": [1]},
+        {"deck_rank": None, "slide_rank": None},
+    ]
+    scores = summarize(rows, [1, 5])
+    assert scores.recall == {1: pytest.approx(1 / 3), 5: pytest.approx(2 / 3)}
+    assert scores.mrr == pytest.approx((1 + 1 / 4) / 3)
+    assert scores.slide_recall == {1: 0, 5: 0.5}
 
 
-def test_published_results_match_question_set():
-    import csv
+def test_sample_labels_point_at_real_slides(sample_index):
+    slides = {(s.deck, s.page) for s in sample_index.slides}
+    for q in load_questions(BENCHMARKS / "sample_questions.json"):
+        assert {(q["gold_deck"], n) for n in q["gold_slides"]} <= slides
 
-    questions = json.loads(
-        (REPO_ROOT / "data/benchmarks/ml_course_eval_questions.json").read_text("utf-8")
-    )
-    with open(REPO_ROOT / "data/benchmarks/ml_course_eval_results.csv", encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
-    assert len(rows) == len(questions)
-    headers = list(rows[0].keys())
-    recalls = _compute_recall(headers, [list(r.values()) for r in rows])
-    assert recalls[1] == pytest.approx(14 / 15)
-    assert recalls[3] == recalls[5] == recalls[10] == 1.0
+
+def test_published_results_match_the_readme():
+    questions = load_questions(BENCHMARKS / "ml_decks_questions.json")
+    with open(BENCHMARKS / "ml_decks_results.csv", encoding="utf-8") as f:
+        rows = [{**r, "deck_rank": int(r["deck_rank"])} for r in csv.DictReader(f)]
+    assert [r["question"] for r in rows] == [q["question"] for q in questions]
+    scores = summarize(rows, [1, 3])
+    assert f"{scores.recall[1]:.3f}" in (REPO_ROOT / "README.md").read_text("utf-8")
+    assert scores.recall[3] == 1
+
+
+@pytest.mark.parametrize("content", ["{", "{}", "[]", '[{"question": "no label"}]'])
+def test_bad_question_sets_are_reported(tmp_path, content):
+    path = tmp_path / "q.json"
+    path.write_text(content)
+    with pytest.raises(CiteDeckError, match="q.json"):
+        load_questions(path)
+
+
+def test_question_ids_are_unique():
+    for path in BENCHMARKS.glob("*_questions.json"):
+        ids = [q["id"] for q in json.loads(path.read_text("utf-8"))]
+        assert len(ids) == len(set(ids))
+
+
+def test_plots(sample_index, tmp_path):
+    assert plot_embedding_map(sample_index, tmp_path / "map.png").stat().st_size > 0
+    for slide_recall in ({}, {1: 0.25, 3: 0.5}):
+        scores = Scores(questions=4, recall={1: 0.5, 3: 1.0}, mrr=0.7, slide_recall=slide_recall)
+        plot_recall(scores).savefig(tmp_path / "recall.png")
+
+
+def test_map_needs_a_few_slides(sample_index, tmp_path):
+    with pytest.raises(CiteDeckError, match="at least three"):
+        plot_embedding_map(SlideIndex.build(sample_index.slides[:2]), tmp_path / "map.png")

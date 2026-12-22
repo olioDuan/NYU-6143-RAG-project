@@ -1,1 +1,1 @@
-"""Retrieval evaluation and embedding diagnostics."""
+"""Retrieval scores and embedding plots."""

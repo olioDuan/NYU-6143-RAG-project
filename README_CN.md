@@ -2,186 +2,127 @@
 
 # CiteDeck
 
-**在本地对 PDF 课件进行可溯源问答与自测。**
-
-每个回答都能追溯到具体的那一页：`(Lec 05, Slide 11)`。
+**向你的幻灯片提问，答案会告诉你出自哪一页。**
 
 [English](README.md) | **简体中文**
 
 [![CI](https://github.com/olioDuan/CiteDeck/actions/workflows/ci.yml/badge.svg)](https://github.com/olioDuan/CiteDeck/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
-[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
-![FAISS](https://img.shields.io/badge/vector%20store-FAISS-008080)
-![Ollama](https://img.shields.io/badge/LLM-Ollama%20%7C%20DeepSeek--R1-536AF5)
-![Gradio](https://img.shields.io/badge/UI-Gradio-FF7C00?logo=gradio&logoColor=white)
 
-<img src="docs/assets/demo_qa_citations.png" width="760" alt="带页级引用的回答">
+<img src="docs/assets/chat.png" width="860" alt="左侧是回答，右侧是它引用的那一页幻灯片">
 
 </div>
 
----
+CiteDeck 给一个文件夹里的 PDF 幻灯片建索引，再用本地大模型回答相关问题。模型被要求在每句话后面
+标出处，例如 `(Lec 02, Slide 3)`。CiteDeck 会拿这些引用去核对当时给模型看的幻灯片，把被引用的
+那几页显示在旁边；如果模型引用了它根本没看过的页，会直接提醒你。
 
-CiteDeck 可以把任意一批 PDF 幻灯片（课程课件、技术分享、培训材料等）变成一个在你自己电脑上运行的学习助手：先检索最相关的幻灯片，
-**只**依据这些幻灯片作答、每句话都标注出处，然后基于同一段上下文出一道选择题，帮你检验是否真的掌握。
+回答之后还有一道同一内容的选择题，答案默认折叠，点开才显示。
 
-## 亮点
-
-- **完全本地运行**：Embedding（`all-MiniLM-L6-v2`）、FAISS 索引和大模型（通过 [Ollama](https://ollama.com)
-  运行的 `deepseek-r1:8b`）都在本机执行，无需任何云端 API Key；唯一的联网是首次下载模型。
-- **页级引用**：一页幻灯片就是一个检索单元，每段检索结果都唯一对应一个 `(课件, 页码)`，模型被要求逐句引用。
-- **主动回忆式自测**：第二次调用模型，基于同一检索上下文生成一道 A–D 选择题、正确答案和带引用的解析。
-- **检索前置拦截**：`test`、`how to make a pizza` 这类输入在调用模型前就被拒绝；课件未覆盖的问题不会生成自测题。
-- **内置诊断工具**：Recall@K 检索评测与 Embedding 空间的二维 PCA 图，命令行和 Web 界面中都可使用。
-
-## 工作原理
-
-```mermaid
-flowchart LR
-    subgraph Indexing["离线建索引"]
-        A["PDF 课件<br/>data/slides/"] --> B["加载与清洗<br/>一页 = 一个 chunk"]
-        B --> C["Embedding<br/>all-MiniLM-L6-v2"]
-        C --> D[("FAISS 索引<br/>data/indexes/")]
-    end
-
-    subgraph Online["在线问答"]
-        E["用户提问<br/>(Gradio)"] --> F{"有效性校验"}
-        F -- 有效 --> G["Top-k 检索"]
-        D -.-> G
-        G --> H["带来源标记的上下文<br/>[Source: Lec X, Slide Y]"]
-        H --> I["deepseek-r1:8b<br/>(Ollama)"]
-        I --> J["带引用的回答<br/>+ 自测题"]
-        F -- 无效 --> K["礼貌拒答<br/>不调用模型"]
-    end
-
-    subgraph Diagnostics["诊断评测"]
-        L["标注问题集<br/>data/benchmarks/"] --> G
-        G --> M["Recall@K + CSV"]
-        C --> N["PCA 可视化"]
-    end
-```
-
-更多细节见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+所有东西都在你自己的电脑上跑：大模型用 [Ollama](https://ollama.com)，向量用 `all-MiniLM-L6-v2`，
+检索用 FAISS。模型下载完之后，幻灯片和问题都不会离开本机。
 
 ## 快速开始
 
-**前置条件**：Python 3.10+ 与 [Ollama](https://ollama.com/download)。
+需要 Python 3.10+ 和 [Ollama](https://ollama.com/download)。
 
 ```bash
-ollama pull deepseek-r1:8b          # 仅需一次，约 5 GB
+ollama pull deepseek-r1:8b          # 约 5 GB
 
 git clone https://github.com/olioDuan/CiteDeck.git
 cd CiteDeck
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e .
 
-citedeck index    # 为 data/slides/ 中自带的两份示例课件建索引
-citedeck serve    # 在 http://127.0.0.1:7860 打开 Web 界面
+citedeck index    # 给 data/slides/ 里的示例幻灯片建索引
+citedeck serve    # http://127.0.0.1:7860
 ```
 
-可以试着问 *"What is the gradient descent update rule?"*。想用自己的资料，把 PDF 放进 `data/slides/`
-（或用 `CITEDECK_SLIDES_DIR` 指向其他目录），再运行一次 `citedeck index` 即可。
+可以先问 *"What is the gradient descent update rule?"* 或 *"What does detached HEAD mean?"*。
 
-> 第一次 `index` 会从 Hugging Face 下载 Embedding 模型（约 90 MB）。
-> 运行 `serve` 前请确认 Ollama 已启动（`ollama serve` 或打开桌面应用）。
+换成自己的幻灯片：把 PDF 放进 `data/slides/`（或用 `CITEDECK_SLIDES_DIR` 指到别的文件夹），再跑一次
+`citedeck index`。`Lecture03.pdf`、`Lec3_intro.pdf` 这类文件名会被引用为 `Lec 03`、`Lec 3`，其他的
+直接用文件名。只读取文字，扫描版 PDF 需要先做 OCR。
 
-## 使用方法
+## 命令
 
-| 命令 | 作用 |
+| 命令 | |
 | :-- | :-- |
-| `citedeck index` | 解析幻灯片目录中的全部 PDF 并构建 FAISS 索引 |
-| `citedeck serve [--host H] [--port P] [--share]` | 启动 Gradio 界面（Chat / PCA Maps / Evaluation 三个标签页） |
-| `citedeck eval [-k 1 3 5 10]` | 在标注问题集上计算课程级 Recall@K，输出 CSV |
-| `citedeck viz` | 绘制幻灯片 Embedding 的 PCA 图，输出 PNG |
+| `citedeck index` | 读取幻灯片文件夹里的所有 PDF，建立索引 |
+| `citedeck serve [--host H] [--port P] [--share]` | 启动网页界面 |
+| `citedeck eval [-k 1 3 5 10]` | 在标注好的问题集上给检索打分 |
+| `citedeck viz` | 画出幻灯片向量的二维分布图 |
 
-每个命令都有对应的 `make` 目标（`make index`、`make serve` 等），运行 `make help` 查看全部。
+`make help` 可以看到这些命令和开发任务的快捷方式。
 
-### 配置
+## 配置
 
-配置来自环境变量或 `.env` 文件（`cp .env.example .env`）。
+设置环境变量，或者把 `.env.example` 复制成 `.env` 再改。
 
-| 变量 | 默认值 | 说明 |
+| 变量 | 默认值 | |
 | :-- | :-- | :-- |
-| `CITEDECK_SLIDES_DIR` | `data/slides` | 待索引的 PDF 目录 |
-| `CITEDECK_INDEX_NAME` | `default_faiss` | 索引名（位于 `CITEDECK_INDEX_DIR`，默认 `data/indexes`） |
-| `CITEDECK_DOMAIN_NAME` | `the course covered by these slides` | 填入系统提示词中的领域名称 |
-| `CITEDECK_LLM_MODEL` | `deepseek-r1:8b` | Ollama 中可用的任意对话模型 |
-| `CITEDECK_EMBED_MODEL` | `all-MiniLM-L6-v2` | 任意 sentence-transformers 模型 |
-| `CITEDECK_TOP_K` | `8` | 每个问题检索的幻灯片数 |
-| `CITEDECK_QUIZ_ENABLED` | `true` | 是否在回答后附加自测题 |
-| `CITEDECK_STRIP_HEADER_PATTERNS` | *（空）* | 需要从幻灯片中去除的页眉/页脚文字，逗号分隔 |
-| `CITEDECK_EVAL_QUESTIONS` | `data/benchmarks/sample_eval_questions.json` | `eval` 使用的问题集 |
+| `CITEDECK_SLIDES_DIR` | `data/slides` | PDF 所在文件夹 |
+| `CITEDECK_INDEX_NAME` | `default_faiss` | 每套资料起一个名字，就能同时保留多个索引 |
+| `CITEDECK_DOMAIN_NAME` | `the material in these slides` | 告诉模型这些幻灯片讲的是什么 |
+| `CITEDECK_LLM_MODEL` | `deepseek-r1:8b` | Ollama 里的任意对话模型 |
+| `CITEDECK_NUM_CTX` | `8192` | 向 Ollama 申请的上下文长度，内存不够就调小 |
+| `CITEDECK_EMBED_MODEL` | `all-MiniLM-L6-v2` | 任意 sentence-transformers 模型，换了要重建索引 |
+| `CITEDECK_TOP_K` | `8` | 每个问题给模型看几页 |
+| `CITEDECK_QUIZ_ENABLED` | `true` | 关掉选择题，模型调用次数减半 |
+| `CITEDECK_STRIP_HEADER_PATTERNS` | | 要忽略的页眉页脚文字，逗号分隔 |
+| `CITEDECK_EVAL_QUESTIONS` | `data/benchmarks/sample_questions.json` | `citedeck eval` 用的问题集 |
 
-文件名形如 `Lecture03.pdf`、`Lec3_intro.pdf` 的课件会被引用为 `Lec 3`；其他文件名则直接以文件名引用。
-也可以用 `CITEDECK_ENV_FILE=path/to/file.env` 一次加载整套配置。
+`CITEDECK_ENV_FILE=path/to/file.env` 可以一次加载整套配置。如果 Ollama 跑在另一台机器上，设置它自己的
+`OLLAMA_HOST` 变量即可。
 
-## Benchmark：15 讲机器学习课程
+默认的向量模型只懂英文。幻灯片是中文，或者想用中文问英文幻灯片，请换成多语言模型，例如
+`paraphrase-multilingual-MiniLM-L12-v2`。
 
-CiteDeck 在一门研究生机器学习课程的 15 讲课件（清洗后共 835 页）上进行了基准评测。
-课件本身不随仓库分发；复现所需的配置和标注问题集见 [`configs/ml-course.env`](configs/ml-course.env)
-与 [`data/benchmarks/`](data/benchmarks/)。
+## 工作原理
 
-**检索效果**：在标注的考试风格问题集上，课程级 Recall@K 为：
+```mermaid
+flowchart LR
+    A["PDF"] --> B["一页一个<br/>chunk"] --> D[("FAISS<br/>索引")]
+    Q["问题"] --> G{"和幻灯片<br/>有关吗？"}
+    G -- 无关 --> X["直接说明<br/>不调用模型"]
+    G -- 有关 --> R["最相关的 8 页"]
+    D -.-> R
+    R --> L["Ollama 里的<br/>大模型"] --> C["核对引用"] --> U["回答、引用页<br/>和选择题"]
+```
+
+一页幻灯片本来就是一个完整的单元，所以 CiteDeck 从不拆分或合并，引用才能精确到页。
+引用核对能确认模型确实看过那一页，至于那一页是否真的支持这句话，还要你自己判断，所以原页就放在旁边。
+每一步的细节见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+
+## 检索评测
+
+在 15 份机器学习幻灯片（共 835 页）上测试，每个主题一个问题。分数是“前 K 页里出现了正确那份幻灯片”
+的问题占比：
 
 | K | 1 | 3 | 5 | 10 |
 | :-- | :--: | :--: | :--: | :--: |
 | Recall@K | 0.933 (14/15) | 1.000 | 1.000 | 1.000 |
 
-指标定义与复现步骤见 [docs/EVALUATION.md](docs/EVALUATION.md)。
+平均倒数排名（MRR）为 0.956。测试方法，以及怎么给自己的幻灯片打分，见
+[docs/EVALUATION.md](docs/EVALUATION.md)。
 
-**Embedding 空间**：同一讲的幻灯片聚在一起，各讲的中心点大致沿课程大纲顺序排列：
+这批幻灯片的向量投影到二维是这样的：
 
-<p align="center">
-  <img src="docs/assets/pca_slides.png" width="49%" alt="幻灯片 Embedding 的 PCA">
-  <img src="docs/assets/pca_deck_centers.png" width="45%" alt="各讲中心点的 PCA">
-</p>
-
-<details>
-<summary><b>更多截图</b></summary>
-<br>
-
-| 带引用解析的自测题 | 公式类问题（LaTeX 渲染） |
-| :--: | :--: |
-| <img src="docs/assets/demo_self_quiz.png" width="420"> | <img src="docs/assets/demo_formula.png" width="420"> |
-| **无关问题** | **无效输入（`test`）** |
-| <img src="docs/assets/demo_guardrail_offtopic.png" width="420"> | <img src="docs/assets/demo_guardrail_invalid.png" width="420"> |
-| **PCA Maps 标签页** | **Evaluation 标签页** |
-| <img src="docs/assets/ui_pca_tab.png" width="420"> | <img src="docs/assets/ui_eval_tab.png" width="420"> |
-
-</details>
+<img src="docs/assets/embedding_map.png" width="860" alt="835 页幻灯片向量的 PCA，以及每份幻灯片的平均位置">
 
 ## 路线图
 
-- [x] v1.0：可安装的 Python 包、CLI、配置化、测试与 CI
-- [ ] 自适应问题拦截（从已索引课件中自动学习词表）
-- [ ] 混合检索（BM25 + 向量，RRF 融合）与 Cross-Encoder 重排
-- [ ] 多轮对话与查询改写；流式输出
-- [ ] 页级与答案级评测（MRR/nDCG、忠实度）
-- [ ] 可插拔的模型后端（Ollama、OpenAI 兼容接口、vLLM）
-- [ ] 迁移出已停止维护的 `langchain-community` 集成
-
-## 项目结构
-
-```text
-src/citedeck/
-├── config.py           # 从环境变量 / .env 读取配置
-├── cli.py              # `citedeck` 命令
-├── ingestion/          # PDF 加载与清洗、Embedding、FAISS 索引
-├── rag/                # 问题拦截、检索、提示词、回答与自测题生成
-├── evaluation/         # Recall@K 评测、PCA 可视化
-└── ui/gradio_app.py    # Web 界面
-data/
-├── slides/             # 你的 PDF（自带两份示例课件）
-├── benchmarks/         # 标注问题集与案例的评测结果
-├── indexes/            # 运行时生成，不纳入 git
-└── artifacts/          # 生成的图表与 CSV，不纳入 git
-```
+- [ ] 支持追问
+- [ ] 混合检索（BM25 + 向量）和重排
+- [ ] 更多后端：OpenAI 兼容接口、vLLM
+- [ ] 更大的、标注到页的问题集
 
 ## 开发
 
 ```bash
 pip install -e ".[dev]"
-make lint test     # ruff + pytest，无需 Ollama 或下载模型
+make lint test     # 不需要 Ollama，也不下载向量模型
 ```
 
 参见 [CONTRIBUTING.md](CONTRIBUTING.md)。
