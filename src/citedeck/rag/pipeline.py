@@ -13,7 +13,8 @@ from citedeck.ingestion.index import SlideIndex
 from citedeck.ingestion.loader import Slide
 from citedeck.rag import llm, prompts
 from citedeck.rag.citations import match_citations
-from citedeck.rag.guardrail import is_on_topic
+from citedeck.rag.followup import History, rewrite
+from citedeck.rag.guardrail import is_on_topic, is_small_talk
 
 logger = logging.getLogger(__name__)
 
@@ -72,21 +73,30 @@ def _citation_note(cited: list[Slide], unknown: list[str]) -> str:
     return ""
 
 
-def answer_question(question: str, index: SlideIndex) -> Iterator[Reply]:
+def answer_question(
+    question: str, index: SlideIndex, history: History | None = None
+) -> Iterator[Reply]:
     """Yield the reply as it is written. The last item is the complete one."""
+    asked_as = header = ""
+    if history and not is_small_talk(question):
+        yield Reply("*Reading your follow-up...*")
+        asked_as, question = question, rewrite(question, history, index)
+        if question.rstrip(" ?？").lower() != asked_as.rstrip(" ?？").lower():
+            header = f"> Interpreted as: {question}\n\n"
+
     if not is_on_topic(question, index.vocabulary):
         yield Reply(_off_topic_message(question, index.decks))
         return
 
     retrieved = index.search(question, settings.top_k)
-    yield Reply("*Reading the slides...*", retrieved)
+    yield Reply(f"{header}*Reading the slides...*", retrieved)
 
     answer = ""
     for answer in llm.stream_chat(
-        *prompts.answer_prompts(question, retrieved, settings.domain_name)
+        *prompts.answer_prompts(question, retrieved, settings.domain_name, asked_as)
     ):
         if answer:
-            yield Reply(answer, retrieved)
+            yield Reply(header + answer, retrieved)
 
     if not answer:
         yield Reply("The model returned an empty answer. Try asking again.", retrieved)
@@ -94,10 +104,10 @@ def answer_question(question: str, index: SlideIndex) -> Iterator[Reply]:
 
     cited, unknown = match_citations(answer, retrieved)
     if is_refusal(answer):
-        yield Reply(answer, retrieved, cited)
+        yield Reply(header + answer, retrieved, cited)
         return
-    answer += _citation_note(cited, unknown)
-    if not settings.quiz_enabled:
+    answer = header + answer + _citation_note(cited, unknown)
+    if history or not settings.quiz_enabled:
         yield Reply(answer, retrieved, cited)
         return
 

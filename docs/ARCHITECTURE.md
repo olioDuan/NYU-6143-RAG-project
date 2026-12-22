@@ -10,6 +10,7 @@ src/citedeck/
 │   ├── index.py        SlideIndex: FAISS vectors + slides
 │   └── build.py        the index command
 ├── rag/
+│   ├── followup.py     rewrite "why?" into a full question
 │   ├── guardrail.py    is this question about the slides?
 │   ├── prompts.py
 │   ├── llm.py          Ollama streaming and output cleanup
@@ -40,6 +41,12 @@ configured one.
 ## Answering
 
 `answer_question` is a generator, so the UI can show the answer while it is being written.
+
+If there is an earlier exchange in the chat, the message is first rewritten into a question that
+makes sense on its own, using the last three exchanges. The rewrite is in the language of the
+slides, because the default embedding model only knows English, while the answer follows the
+language the user typed. The model answering the question never sees its earlier answers, so it
+can't use them as a source. Follow-ups get no quiz.
 
 1. **Guardrail.** The question passes if any of its content words occurs in the slides.
    Prefixes and small typos count. So do questions with digits, and Chinese, Japanese or

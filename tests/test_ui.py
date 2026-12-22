@@ -15,7 +15,7 @@ def test_respond_streams_text_and_cited_slides(monkeypatch, sample_index, sample
     monkeypatch.setattr(loader, "settings", replace(loader.settings, slides_dir=sample_slides_dir))
     slide = sample_index.slides[0]
 
-    def fake_answer(_question, _index):
+    def fake_answer(_question, _index, _history):
         yield Reply("Hel")
         yield Reply("Hello", [slide], [slide])
 
@@ -28,9 +28,17 @@ def test_respond_streams_text_and_cited_slides(monkeypatch, sample_index, sample
 
 
 def test_respond_shows_errors_in_the_chat(monkeypatch, sample_index):
-    def broken(_question, _index):
+    def broken(_question, _index, _history):
         raise CiteDeckError("Can't reach Ollama.")
         yield
 
     monkeypatch.setattr(gradio_app, "answer_question", broken)
     assert list(gradio_app.make_respond(sample_index)("q", [])) == [("Can't reach Ollama.", [])]
+
+
+def test_history_becomes_pairs():
+    messages = [
+        {"role": "user", "content": [{"type": "text", "text": "Why?"}]},
+        {"role": "assistant", "content": [{"type": "text", "text": "Because."}]},
+    ]
+    assert gradio_app._pairs(messages) == [("Why?", "Because.")]

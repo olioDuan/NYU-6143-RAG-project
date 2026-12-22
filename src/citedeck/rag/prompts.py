@@ -15,8 +15,15 @@ def _context(slides: list[Slide]) -> str:
     return "\n\n".join(f"[Source: {s.citation}]\n{s.text}" for s in slides)
 
 
-def answer_prompts(question: str, slides: list[Slide], domain: str) -> tuple[str, str]:
-    """System and user prompt for the answer."""
+def answer_prompts(
+    question: str, slides: list[Slide], domain: str, asked_as: str = ""
+) -> tuple[str, str]:
+    """System and user prompt for the answer.
+
+    ``asked_as`` is what the user typed, when ``question`` is a rewritten follow-up.
+    """
+    wording = f'The user put it as: "{asked_as}"\n' if asked_as else ""
+    language = "that message" if asked_as else "the question"
     system = (
         f"You are a teaching assistant for {domain}. "
         "Answer strictly from the slides you are given. "
@@ -27,8 +34,8 @@ def answer_prompts(question: str, slides: list[Slide], domain: str) -> tuple[str
     )
     user = (
         f"Slides:\n{_context(slides)}\n\n"
-        f"Question: {question}\n\n"
-        "Be concise and precise, and answer in the language of the question. "
+        f"Question: {question}\n{wording}\n"
+        f"Be concise and precise, and answer in the language of {language}. "
         "Remember the source after every sentence."
     )
     return system, user
@@ -56,3 +63,20 @@ def quiz_prompts(question: str, slides: list[Slide], domain: str) -> tuple[str, 
         f"for example {_examples(slides)}>\n"
     )
     return system, user
+
+
+def rewrite_prompts(
+    question: str, history: list[tuple[str, str]], slide_text: str
+) -> tuple[str, str]:
+    """System and user prompt that turn a follow-up into a standalone question."""
+    system = (
+        "Rewrite the user's last message as one question that makes sense without the "
+        "conversation. Replace words like 'it', 'that' or 'the second one' with what they "
+        "refer to. If the message is already clear or changes the subject, keep its meaning as "
+        "it is and add nothing from the conversation. "
+        "Write the question in the language of this slide, even if the user writes in another "
+        f"one:\n{slide_text}\n\n"
+        "Reply with the question only."
+    )
+    talk = "\n\n".join(f"User: {q}\nAssistant: {a}" for q, a in history)
+    return system, f"{talk}\n\nLast message: {question}"
