@@ -32,7 +32,7 @@ def fake_ollama(monkeypatch, answer, quiz=QUIZ, rewritten=""):
         reply = answer
         if "exam question writer" in system:
             reply = quiz
-        elif "last message" in system:
+        elif messages[-1]["role"] == "assistant":
             reply = rewritten
         if isinstance(reply, Exception):
             raise reply
@@ -106,6 +106,7 @@ def test_match_citations():
     assert cited == [a, b]
     assert unknown == ["Lec 09, Slide 40"]
     assert match_citations("(Lecture 2, Slide 3)", [a, b]) == ([a], [])
+    assert match_citations("根据Lec 02, Slide 3，", [a, b]) == ([a], [])
 
 
 # -- model output
@@ -176,12 +177,12 @@ def test_is_refusal(answer):
 def test_prompts_cite_real_slides():
     slides = [Slide("Body", "Lec 02", 4, "a.pdf"), Slide("More", "Q3 review", 1, "b.pdf")]
     for build in (answer_prompts, quiz_prompts):
-        prompt = "\n".join(build("Why?", slides, "statistics"))
+        prompt = "\n".join(m["content"] for m in build("Why?", slides, "statistics"))
         assert "for statistics." in prompt
         assert "for example (Lec 02, Slide 4) or (Q3 review, Slide 1)" in prompt
         assert "[Source: Lec 02, Slide 4]\nBody\n\n[Source: Q3 review, Slide 1]\nMore" in prompt
     # The model repeats placeholders like <deck> word for word.
-    assert "<" not in "".join(answer_prompts("Why?", slides, "statistics"))
+    assert not any("<" in m["content"] for m in answer_prompts("Why?", slides, "statistics"))
 
 
 def test_off_topic_question_never_reaches_the_model(monkeypatch, sample_index):
@@ -264,6 +265,7 @@ def test_follow_up_is_rewritten_before_the_search(monkeypatch, sample_index):
 
     rewrite, answer = calls  # and no quiz
     assert REBASE in rewrite
+    assert rewrite.endswith('\n"那什么时候不该用？" means:')
     assert "They get new hashes" in rewrite
     assert "Quiz" not in rewrite
     assert f"Question: {question}" in answer

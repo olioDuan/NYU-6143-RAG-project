@@ -1,8 +1,13 @@
 from __future__ import annotations
 
 from citedeck.ingestion.loader import Slide
+from citedeck.rag.llm import Message
 
 _MATH = "Write math in LaTeX, with $...$ inline and $$...$$ for standalone formulas."
+
+
+def _message(role: str, content: str) -> Message:
+    return {"role": role, "content": content}
 
 
 def _examples(slides: list[Slide]) -> str:
@@ -17,13 +22,12 @@ def _context(slides: list[Slide]) -> str:
 
 def answer_prompts(
     question: str, slides: list[Slide], domain: str, asked_as: str = ""
-) -> tuple[str, str]:
-    """System and user prompt for the answer.
+) -> list[Message]:
+    """Messages asking for the answer.
 
     ``asked_as`` is what the user typed, when ``question`` is a rewritten follow-up.
     """
-    wording = f'The user put it as: "{asked_as}"\n' if asked_as else ""
-    language = "that message" if asked_as else "the question"
+    language = f'this message: "{asked_as}"' if asked_as else "the question."
     system = (
         f"You are a teaching assistant for {domain}. "
         "Answer strictly from the slides you are given. "
@@ -34,15 +38,15 @@ def answer_prompts(
     )
     user = (
         f"Slides:\n{_context(slides)}\n\n"
-        f"Question: {question}\n{wording}\n"
-        f"Be concise and precise, and answer in the language of {language}. "
-        "Remember the source after every sentence."
+        f"Question: {question}\n\n"
+        "Be concise and precise. Remember the source after every sentence. "
+        f"Answer in the language of {language}"
     )
-    return system, user
+    return [_message("system", system), _message("user", user)]
 
 
-def quiz_prompts(question: str, slides: list[Slide], domain: str) -> tuple[str, str]:
-    """System and user prompt for the quiz."""
+def quiz_prompts(question: str, slides: list[Slide], domain: str) -> list[Message]:
+    """Messages asking for the quiz."""
     system = (
         f"You are a strict exam question writer for {domain}. "
         "Write ONE simple multiple-choice question that can be answered from the given slides "
@@ -62,21 +66,38 @@ def quiz_prompts(question: str, slides: list[Slide], domain: str) -> tuple[str, 
         "Explanation: <2-4 sentences, each ending with its source, "
         f"for example {_examples(slides)}>\n"
     )
-    return system, user
+    return [_message("system", system), _message("user", user)]
+
+
+_TALK = [("What does photosynthesis need?", "It needs light and water. (Biology, Slide 2)")]
+
+# One of each kind. Without the last two, the model drags the old subject into new questions.
+_REWRITES = [
+    ("why?", "Why does photosynthesis need light and water?"),
+    ("what does the second one do?", "What does water do in photosynthesis?"),
+    ("What is a black hole?", "What is a black hole?"),
+    ("什么是黑洞？", "What is a black hole?"),
+]
 
 
 def rewrite_prompts(
     question: str, history: list[tuple[str, str]], slide_text: str
-) -> tuple[str, str]:
-    """System and user prompt that turn a follow-up into a standalone question."""
+) -> list[Message]:
+    """Messages asking to turn a follow-up into a question that stands on its own."""
+
+    def ask(talk: list[tuple[str, str]], last: str) -> Message:
+        lines = [f"User: {q}\nAssistant: {a}" for q, a in talk]
+        return _message("user", "\n\n".join([*lines, f"Last message: {last}"]))
+
     system = (
-        "Rewrite the user's last message as one question that makes sense without the "
-        "conversation. Replace words like 'it', 'that' or 'the second one' with what they "
-        "refer to. If the message is already clear or changes the subject, keep its meaning as "
-        "it is and add nothing from the conversation. "
-        "Write the question in the language of this slide, even if the user writes in another "
-        f"one:\n{slide_text}\n\n"
-        "Reply with the question only."
+        "Rewrite the last message as a question that makes sense without the conversation. "
+        "If it starts a new subject, leave the old one out. "
+        "Write the question in the language of the slides, even if the user writes in another "
+        f"one. The slides look like this: {slide_text}"
     )
-    talk = "\n\n".join(f"User: {q}\nAssistant: {a}" for q, a in history)
-    return system, f"{talk}\n\nLast message: {question}"
+    messages = [_message("system", system)]
+    for last, rewritten in _REWRITES:
+        messages += [ask(_TALK, last), _message("assistant", f'"{last}" means: {rewritten}')]
+    # The unfinished reply makes the model complete the line right away. deepseek-r1:8b
+    # reasons first otherwise, even with think=False.
+    return [*messages, ask(history, question), _message("assistant", f'"{question}" means:')]

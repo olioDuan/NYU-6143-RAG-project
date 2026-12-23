@@ -21,6 +21,6 @@ def only_answer(reply: str) -> str:
 def rewrite(question: str, history: History, index: SlideIndex) -> str:
     turns = [(q, only_answer(a)[:1500]) for q, a in history[-TURNS:]]
     slide = max((s.text for s in index.slides), key=len)[:200]
-    system, user = prompts.rewrite_prompts(question, turns, slide)
-    rewritten = llm.chat(system, user, start="Question:").partition("\n")[0].strip(' "*')
-    return rewritten or f"{history[-1][0]} {question}"
+    messages = prompts.rewrite_prompts(question, turns, slide)
+    reply = llm.chat(messages, temperature=0, num_predict=128)
+    return reply.partition("\n")[0].strip(' "*') or f"{history[-1][0]} {question}"

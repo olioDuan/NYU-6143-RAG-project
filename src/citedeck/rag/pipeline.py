@@ -93,7 +93,7 @@ def answer_question(
 
     answer = ""
     for answer in llm.stream_chat(
-        *prompts.answer_prompts(question, retrieved, settings.domain_name, asked_as)
+        prompts.answer_prompts(question, retrieved, settings.domain_name, asked_as)
     ):
         if answer:
             yield Reply(header + answer, retrieved)
@@ -113,7 +113,7 @@ def answer_question(
 
     yield Reply(f"{answer}\n\n*Writing a quiz question...*", retrieved, cited)
     try:
-        raw = llm.chat(*prompts.quiz_prompts(question, retrieved, settings.domain_name))
+        raw = llm.chat(prompts.quiz_prompts(question, retrieved, settings.domain_name))
     except CiteDeckError as e:  # the answer is already there, don't throw it away
         logger.warning("No quiz: %s", e)
         raw = ""
