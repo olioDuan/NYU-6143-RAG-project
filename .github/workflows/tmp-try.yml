@@ -1,0 +1,22 @@
+name: tmp-try
+on: { push: { branches: [tmp-try] } }
+permissions: { contents: write }
+jobs:
+  try:
+    if: "!contains(github.event.head_commit.message, 'shots')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { part: [probe, again] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -e . playwright
+      - run: playwright install --with-deps chromium
+        if: matrix.part == 'ui'
+      - run: citedeck index && curl -fsSL https://ollama.com/install.sh | sh && sleep 5 && ollama pull deepseek-r1:8b > /dev/null 2>&1
+      - run: PYTHONUNBUFFERED=1 python tmp_try/probe.py
+      - run: (nohup citedeck serve > /tmp/serve.log 2>&1 &) ; sleep 25; python tmp_try/ui.py; cat /tmp/serve.log
+        if: matrix.part == 'ui'
+      - run: git config user.name ci && git config user.email ci@localhost && git add -f tmp_try/out && git commit -qm shots && git push
+        if: matrix.part == 'ui'
