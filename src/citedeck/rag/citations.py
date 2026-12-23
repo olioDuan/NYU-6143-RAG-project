@@ -41,7 +41,10 @@ def match_citations(answer: str, retrieved: list[Slide]) -> tuple[list[Slide], l
     unknown: dict[str, None] = {}
     for deck, page in parse_citations(answer):
         # "as shown in Lec 05, Slide 11" parses with the lead-in words attached.
-        deck = next((d for d in labels if deck.lower().endswith(" " + d.lower())), deck)
+        deck = next(
+            (d for d in labels if re.search(rf"[^a-z0-9]{re.escape(d)}$", deck, re.IGNORECASE)),
+            deck,
+        )
         if slide := by_key.get((deck_key(deck), page)):
             cited[slide] = None
         else:

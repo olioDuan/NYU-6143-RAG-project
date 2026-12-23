@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [1.2.0] - Unreleased
+## [1.2.0] - 2026-12-22
 
 Run `citedeck index` again after updating. The index format changed.
 
@@ -28,6 +28,8 @@ Run `citedeck index` again after updating. The index format changed.
 - Gradio's usage analytics are off.
 
 ### Added
+- Follow-up questions. A message like "why?" is rewritten into a full question, which is shown
+  above the answer and used for a new search.
 - The chat shows the cited slides next to the answer.
 - Citations are checked against the retrieved slides, with a warning when they don't match.
 - Answers appear while they are being written.

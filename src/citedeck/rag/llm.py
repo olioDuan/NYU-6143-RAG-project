@@ -11,6 +11,8 @@ import ollama
 from citedeck.config import settings
 from citedeck.errors import CiteDeckError
 
+Message = dict[str, str]
+
 
 def strip_reasoning(text: str) -> str:
     """Drop the ``<think>`` part of a reply, finished or not.
@@ -35,16 +37,17 @@ def normalize_math(text: str) -> str:
     return re.sub(r"(?<![\$\\])\$(?=[^\s$])([^$\n]*?[^\s$\\])\$(?![\d$])", r"\\(\1\\)", text)
 
 
-def stream_chat(system: str, user: str) -> Iterator[str]:
+def stream_chat(messages: list[Message], **options) -> Iterator[str]:
     """Yield the reply so far, each time it grows. Empty while the model is thinking."""
     raw = ""
     try:
         for part in ollama.chat(
             model=settings.llm_model,
-            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+            messages=messages,
             # Ollama silently cuts prompts longer than its context window, and its default
-            # is tight for eight slides plus the model's reasoning.
-            options={"num_ctx": settings.num_ctx},
+            # is tight for eight slides plus the model's reasoning. Keep it the same for
+            # every call, because changing it reloads the model.
+            options={"num_ctx": settings.num_ctx, **options},
             stream=True,
         ):
             raw += part["message"]["content"] or ""
@@ -62,8 +65,8 @@ def stream_chat(system: str, user: str) -> Iterator[str]:
         raise CiteDeckError(f"Ollama returned an error: {e.error}") from None
 
 
-def chat(system: str, user: str) -> str:
+def chat(messages: list[Message], **options) -> str:
     text = ""
-    for text in stream_chat(system, user):  # noqa: B007
+    for text in stream_chat(messages, **options):  # noqa: B007
         pass
     return text

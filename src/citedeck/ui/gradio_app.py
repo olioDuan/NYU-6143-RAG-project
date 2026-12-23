@@ -48,13 +48,19 @@ def _gallery(slides: list[Slide]) -> list[tuple[Image.Image, str]]:
     return [(image, caption) for image, caption in images if image]
 
 
+def _pairs(messages: list[dict]) -> list[tuple[str, str]]:
+    """Gradio's flat message list as (question, reply) pairs."""
+    texts = ["".join(part.get("text", "") for part in m["content"]) for m in messages]
+    return list(zip(texts[::2], texts[1::2]))
+
+
 def make_respond(index: SlideIndex):
-    def respond(message: str, _history: list) -> Iterator[tuple[str, list]]:
+    def respond(message: str, history: list[dict]) -> Iterator[tuple[str, list]]:
         if not message.strip():
             yield "Type a question first.", []
             return
         try:
-            for reply in answer_question(message, index):
+            for reply in answer_question(message, index, _pairs(history)):
                 yield reply.text, _gallery(reply.cited)
         except CiteDeckError as e:
             yield str(e), []

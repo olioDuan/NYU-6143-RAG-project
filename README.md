@@ -22,6 +22,9 @@ you when the model cites one it never saw.
 It then asks you one multiple-choice question about the same material. The answer stays
 folded until you click it.
 
+You can ask follow-ups like *"why?"* or *"when should I avoid it?"*. CiteDeck works out the
+full question, shows you how it read it, and searches the slides again.
+
 Everything runs on your machine: [Ollama](https://ollama.com) for the LLM, `all-MiniLM-L6-v2`
 for the embeddings, FAISS for search. After the models are downloaded, your slides and
 questions don't leave it.
@@ -119,7 +122,6 @@ This is what the embeddings of those decks look like, projected to two dimension
 
 ## Roadmap
 
-- [ ] Follow-up questions
 - [ ] Hybrid search (BM25 + embeddings) and reranking
 - [ ] More backends: OpenAI-compatible APIs, vLLM
 - [ ] A larger question set with slide-level labels
