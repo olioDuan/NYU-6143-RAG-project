@@ -42,14 +42,20 @@ def _in_vocabulary(word: str, vocabulary: Collection[str]) -> bool:
     return bool(get_close_matches(word, vocabulary, n=1, cutoff=0.85))
 
 
+def is_small_talk(message: str) -> bool:
+    """True for "thanks", "ok", or a bare "B" typed in reply to the quiz."""
+    words = re.findall(r"[^\W\d_]+", message.lower())
+    return all(w in _SMALL_TALK or len(w) == 1 for w in words)
+
+
 def is_on_topic(question: str, vocabulary: Collection[str]) -> bool:
     # Chinese, Japanese and Korean have no spaces to split on. Leave those to retrieval.
     if len(_CJK.findall(question)) >= 2:
         return True
 
-    words = re.findall(r"[^\W\d_]+", question.lower())
-    if all(w in _SMALL_TALK for w in words):
+    if is_small_talk(question):
         return False
     if any(ch.isdigit() for ch in question):  # "exercise 3.2", "E = mc^2"
         return True
+    words = re.findall(r"[^\W\d_]+", question.lower())
     return any(_in_vocabulary(w, vocabulary) for w in words if w not in _FILLER)

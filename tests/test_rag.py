@@ -8,6 +8,7 @@ from citedeck.errors import CiteDeckError
 from citedeck.ingestion.loader import Slide
 from citedeck.rag import llm, pipeline
 from citedeck.rag.citations import match_citations, parse_citations
+from citedeck.rag.followup import only_answer
 from citedeck.rag.guardrail import is_on_topic
 from citedeck.rag.pipeline import answer_question, format_quiz, is_refusal
 from citedeck.rag.prompts import answer_prompts, quiz_prompts
@@ -21,14 +22,18 @@ Correct Answer: A
 Explanation: It scales each step (Lec 02, Slide 3)."""
 
 
-def fake_ollama(monkeypatch, answer, quiz=QUIZ):
-    """Replace the Ollama client. Returns the list of system prompts it receives."""
+def fake_ollama(monkeypatch, answer, quiz=QUIZ, rewritten=""):
+    """Replace the Ollama client. Returns the list of prompts it receives."""
     calls = []
 
     def chat(model, messages, options, stream):
         system = messages[0]["content"]
-        calls.append(system)
-        reply = quiz if "exam question writer" in system else answer
+        calls.append("\n".join(m["content"] for m in messages))
+        reply = answer
+        if "exam question writer" in system:
+            reply = quiz
+        elif messages[-1]["role"] == "assistant":
+            reply = rewritten
         if isinstance(reply, Exception):
             raise reply
         for i in range(0, len(reply), 3):
@@ -101,6 +106,7 @@ def test_match_citations():
     assert cited == [a, b]
     assert unknown == ["Lec 09, Slide 40"]
     assert match_citations("(Lecture 2, Slide 3)", [a, b]) == ([a], [])
+    assert match_citations("根据Lec 02, Slide 3，", [a, b]) == ([a], [])
 
 
 # -- model output
@@ -171,12 +177,12 @@ def test_is_refusal(answer):
 def test_prompts_cite_real_slides():
     slides = [Slide("Body", "Lec 02", 4, "a.pdf"), Slide("More", "Q3 review", 1, "b.pdf")]
     for build in (answer_prompts, quiz_prompts):
-        prompt = "\n".join(build("Why?", slides, "statistics"))
+        prompt = "\n".join(m["content"] for m in build("Why?", slides, "statistics"))
         assert "for statistics." in prompt
         assert "for example (Lec 02, Slide 4) or (Q3 review, Slide 1)" in prompt
         assert "[Source: Lec 02, Slide 4]\nBody\n\n[Source: Q3 review, Slide 1]\nMore" in prompt
     # The model repeats placeholders like <deck> word for word.
-    assert "<" not in "".join(answer_prompts("Why?", slides, "statistics"))
+    assert not any("<" in m["content"] for m in answer_prompts("Why?", slides, "statistics"))
 
 
 def test_off_topic_question_never_reaches_the_model(monkeypatch, sample_index):
@@ -244,3 +250,44 @@ def test_ollama_errors_say_what_to_do(monkeypatch, sample_index, error, hint):
     fake_ollama(monkeypatch, error)
     with pytest.raises(CiteDeckError, match=hint):
         list(answer_question("What is the update rule?", sample_index))
+
+
+# -- follow-ups
+
+REBASE = "What happens to my commits when I rebase?"
+HISTORY = [(REBASE, "They get new hashes (Git Internals, Slide 5).\n\n**Quiz.** Q?")]
+
+
+def test_follow_up_is_rewritten_before_the_search(monkeypatch, sample_index):
+    question = "When should you avoid rebasing commits?"
+    calls = fake_ollama(monkeypatch, "Shared ones (Git Internals, Slide 5).", rewritten=question)
+    *_, final = answer_question("那什么时候不该用？", sample_index, HISTORY)
+
+    rewrite, answer = calls  # and no quiz
+    assert REBASE in rewrite
+    assert rewrite.endswith('\n"那什么时候不该用？" means:')
+    assert "They get new hashes" in rewrite
+    assert "Quiz" not in rewrite
+    assert f"Question: {question}" in answer
+    assert "那什么时候不该用？" in answer
+    assert final.text == (f"> Interpreted as: {question}\n\nShared ones (Git Internals, Slide 5).")
+    assert only_answer(final.text) == "Shared ones (Git Internals, Slide 5)."
+
+
+def test_clear_question_shows_no_interpretation(monkeypatch, sample_index):
+    fake_ollama(monkeypatch, "Yes (Git Internals, Slide 4).", rewritten="What is detached HEAD?")
+    *_, final = answer_question("what is detached HEAD", sample_index, HISTORY)
+    assert final.text == "Yes (Git Internals, Slide 4)."
+
+
+def test_failed_rewrite_falls_back_to_the_previous_question(monkeypatch, sample_index):
+    fake_ollama(monkeypatch, "Yes (Git Internals, Slide 5).", rewritten="")
+    *_, final = answer_question("Why?", sample_index, HISTORY)
+    assert final.text.startswith(f"> Interpreted as: {REBASE} Why?")
+
+
+@pytest.mark.parametrize("message", ["thanks", "B)"])
+def test_small_talk_is_not_rewritten(monkeypatch, sample_index, message):
+    calls = fake_ollama(monkeypatch, "unused")
+    list(answer_question(message, sample_index, HISTORY))
+    assert calls == []
