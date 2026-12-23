@@ -25,6 +25,7 @@ data/slides/*
 !data/slides/.gitkeep
 !data/slides/Lecture01-Linear-Regression.pdf
 !data/slides/Lecture02-Gradient-Descent.pdf
+!data/slides/Git Internals.pdf
 data/corpora/
 
 # Generated at runtime

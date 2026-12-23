@@ -1,47 +1,30 @@
-"""Offline indexing: load slides, sanity-check them, build and save the index."""
-
 from __future__ import annotations
 
 import logging
 from collections import Counter
 
 from citedeck.config import settings
-from citedeck.ingestion.indexer import build_index, save_index
-from citedeck.ingestion.loader import load_all_slides
+from citedeck.errors import CiteDeckError
+from citedeck.ingestion.index import SlideIndex
+from citedeck.ingestion.loader import load_slides
 
 logger = logging.getLogger(__name__)
 
-MIN_SLIDES_PER_DECK = 5
+FEW_SLIDES = 5
 
 
-def main() -> int:
-    logger.info("Loading slides from: %s", settings.slides_dir)
-    docs = load_all_slides(settings.slides_dir)
-
-    total_docs = len(docs)
-    logger.info("Loaded %d cleaned slide documents.", total_docs)
-
-    if total_docs == 0:
-        logger.error(
-            "No slides found. Put PDF files in %s (or set CITEDECK_SLIDES_DIR).",
-            settings.slides_dir,
+def main() -> None:
+    logger.info("Reading PDFs from %s", settings.slides_dir)
+    slides = load_slides()
+    if not slides:
+        raise CiteDeckError(
+            f"No readable slides in {settings.slides_dir}. Add PDFs with selectable text "
+            "(scans need OCR first) or set CITEDECK_SLIDES_DIR."
         )
-        return 1
 
-    counts = Counter(d.metadata.get("lecture", "Unknown") for d in docs)
-    logger.info("Slides per deck:")
-    for deck_id in sorted(counts):
-        count = counts[deck_id]
-        if count < MIN_SLIDES_PER_DECK:
-            logger.warning("  %-15s: %d slides (suspiciously few)", deck_id, count)
-        else:
-            logger.info("  %-15s: %d slides", deck_id, count)
+    for deck, count in Counter(s.deck for s in slides).items():
+        note = "  <- fewer than expected, is it a scan?" if count < FEW_SLIDES else ""
+        logger.info("  %-24s %4d slides%s", deck, count, note)
 
-    logger.info("Building FAISS index...")
-    vectorstore = build_index(docs)
-
-    logger.info("Saving index to: %s", settings.index_path)
-    save_index(vectorstore, settings.index_dir, settings.index_name)
-
-    logger.info("Done.")
-    return 0
+    path = SlideIndex.build(slides).save()
+    logger.info("Indexed %d slides into %s", len(slides), path)

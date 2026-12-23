@@ -1,1 +1,1 @@
-"""Retrieval-augmented answering and self-quiz generation."""
+"""Guardrail, prompts, answer generation and citation checks."""

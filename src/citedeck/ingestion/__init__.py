@@ -1,1 +1,1 @@
-"""Slide loading, embedding and FAISS indexing."""
+"""PDF loading, embedding and the FAISS index."""

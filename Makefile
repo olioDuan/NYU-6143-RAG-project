@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 PY ?= python
 
-.PHONY: help install dev index serve eval viz lint format test sample clean
+.PHONY: help install dev index serve eval viz lint format test samples clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -18,27 +18,27 @@ index: ## Build the FAISS index from data/slides/
 serve: ## Launch the Gradio UI (needs Ollama running)
 	citedeck serve
 
-eval: ## Run Recall@K on the configured benchmark questions
+eval: ## Score retrieval on the configured question set
 	citedeck eval
 
-viz: ## Render PCA maps of slide embeddings into data/artifacts/
+viz: ## Plot a 2D map of the slide embeddings
 	citedeck viz
 
 lint: ## Lint and check formatting
-	ruff check src tests scripts
-	ruff format --check src tests scripts
+	ruff check .
+	ruff format --check .
 
 format: ## Auto-fix lint issues and format code
-	ruff check --fix src tests scripts
-	ruff format src tests scripts
+	ruff check --fix .
+	ruff format .
 
 test: ## Run the test suite (no Ollama or model download needed)
 	pytest
 
-sample: ## Regenerate the bundled sample decks
-	$(PY) scripts/make_sample_deck.py
+samples: ## Redraw the sample decks in data/slides/
+	$(PY) scripts/make_sample_decks.py
 
-clean: ## Remove caches and generated artifacts (keeps your indexes)
+clean: ## Remove caches and generated plots (keeps your indexes)
 	rm -rf .pytest_cache .ruff_cache build dist src/*.egg-info
 	find . -name __pycache__ -type d -prune -exec rm -rf {} +
-	find data/artifacts -type f ! -name .gitkeep -delete
+	find data/artifacts -mindepth 1 ! -name .gitkeep -delete

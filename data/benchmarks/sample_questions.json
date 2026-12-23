@@ -1,0 +1,82 @@
+[
+  {
+    "id": 1,
+    "question": "Which parameters are estimated in simple linear regression?",
+    "gold_deck": "Lec 01",
+    "gold_slides": [
+      2
+    ]
+  },
+  {
+    "id": 2,
+    "question": "How is the linear regression model written in matrix notation?",
+    "gold_deck": "Lec 01",
+    "gold_slides": [
+      4
+    ]
+  },
+  {
+    "id": 3,
+    "question": "What is the difference between training error and test error?",
+    "gold_deck": "Lec 01",
+    "gold_slides": [
+      5
+    ]
+  },
+  {
+    "id": 4,
+    "question": "What is the gradient descent update rule?",
+    "gold_deck": "Lec 02",
+    "gold_slides": [
+      3
+    ]
+  },
+  {
+    "id": 5,
+    "question": "How does SGD differ from mini-batch gradient descent?",
+    "gold_deck": "Lec 02",
+    "gold_slides": [
+      4
+    ]
+  },
+  {
+    "id": 6,
+    "question": "When should gradient descent stop?",
+    "gold_deck": "Lec 02",
+    "gold_slides": [
+      5
+    ]
+  },
+  {
+    "id": 7,
+    "question": "What does a commit object contain?",
+    "gold_deck": "Git Internals",
+    "gold_slides": [
+      2
+    ]
+  },
+  {
+    "id": 8,
+    "question": "Why does Git store identical files only once?",
+    "gold_deck": "Git Internals",
+    "gold_slides": [
+      3
+    ]
+  },
+  {
+    "id": 9,
+    "question": "What does detached HEAD mean?",
+    "gold_deck": "Git Internals",
+    "gold_slides": [
+      4
+    ]
+  },
+  {
+    "id": 10,
+    "question": "How do I recover a commit that no branch points to?",
+    "gold_deck": "Git Internals",
+    "gold_slides": [
+      6
+    ]
+  }
+]

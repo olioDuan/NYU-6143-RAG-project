@@ -2,196 +2,133 @@
 
 # CiteDeck
 
-**Local, citation-grounded Q&A and self-quizzing over PDF slide decks.**
-
-Every answer points back to the exact slide it came from: `(Lec 05, Slide 11)`.
+**Ask your slide decks questions. Get answers that name the slide.**
 
 **English** | [简体中文](README_CN.md)
 
 [![CI](https://github.com/olioDuan/CiteDeck/actions/workflows/ci.yml/badge.svg)](https://github.com/olioDuan/CiteDeck/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
-[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
-![FAISS](https://img.shields.io/badge/vector%20store-FAISS-008080)
-![Ollama](https://img.shields.io/badge/LLM-Ollama%20%7C%20DeepSeek--R1-536AF5)
-![Gradio](https://img.shields.io/badge/UI-Gradio-FF7C00?logo=gradio&logoColor=white)
 
-<img src="docs/assets/demo_qa_citations.png" width="760" alt="Answer with slide-level citations">
+<img src="docs/assets/chat.png" width="860" alt="An answer in the chat, with the slide it cites shown next to it">
 
 </div>
 
----
+CiteDeck indexes a folder of PDF slides and answers questions about them with a local LLM.
+Every sentence is supposed to end with a citation like `(Lec 02, Slide 3)`. CiteDeck checks
+those citations against the slides it gave the model, shows you the cited slides, and warns
+you when the model cites one it never saw.
 
-CiteDeck turns any folder of PDF slide decks (lectures, technical talks, training material)
-into a study assistant that runs on your own machine. It retrieves the most relevant slides, answers **only** from them with
-a citation on every sentence, and follows up with a multiple-choice question so you can
-check your understanding.
+It then asks you one multiple-choice question about the same material. The answer stays
+folded until you click it.
 
-## Highlights
-
-- **Runs locally.** Embeddings (`all-MiniLM-L6-v2`), the FAISS index and the LLM
-  (`deepseek-r1:8b` via [Ollama](https://ollama.com)) all run on your machine. No cloud
-  API keys; the only network access is the one-time model download.
-- **Slide-level citations.** Each slide is one chunk, so every retrieved passage maps to
-  exactly one `(deck, slide)` pair that the model is required to cite.
-- **Active-recall self-quiz.** A second LLM pass writes one A–D question, the answer and a
-  cited explanation from the same retrieved context.
-- **Guardrails before retrieval.** Inputs like `test` or `how to make a pizza` are rejected
-  without calling the LLM, and no quiz is produced when the slides don't cover a question.
-- **Built-in diagnostics.** Recall@K retrieval evaluation and 2D PCA maps of the embedding
-  space, available from the CLI and in the web UI.
-
-## How it works
-
-```mermaid
-flowchart LR
-    subgraph Indexing["Offline indexing"]
-        A["PDF decks<br/>data/slides/"] --> B["Loader & cleaner<br/>one slide = one chunk"]
-        B --> C["Embeddings<br/>all-MiniLM-L6-v2"]
-        C --> D[("FAISS index<br/>data/indexes/")]
-    end
-
-    subgraph Online["Question answering"]
-        E["Question<br/>(Gradio UI)"] --> F{"Guardrail"}
-        F -- valid --> G["Top-k retriever"]
-        D -.-> G
-        G --> H["Context tagged<br/>[Source: Lec X, Slide Y]"]
-        H --> I["deepseek-r1:8b<br/>via Ollama"]
-        I --> J["Cited answer<br/>+ self-quiz"]
-        F -- invalid --> K["Polite refusal,<br/>no LLM call"]
-    end
-
-    subgraph Diagnostics["Diagnostics"]
-        L["Labeled questions<br/>data/benchmarks/"] --> G
-        G --> M["Recall@K + CSV"]
-        C --> N["PCA maps"]
-    end
-```
-
-More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Everything runs on your machine: [Ollama](https://ollama.com) for the LLM, `all-MiniLM-L6-v2`
+for the embeddings, FAISS for search. After the models are downloaded, your slides and
+questions don't leave it.
 
 ## Quickstart
 
-**Prerequisites:** Python 3.10+ and [Ollama](https://ollama.com/download).
+You need Python 3.10+ and [Ollama](https://ollama.com/download).
 
 ```bash
-ollama pull deepseek-r1:8b          # one-time, ~5 GB
+ollama pull deepseek-r1:8b          # about 5 GB
 
 git clone https://github.com/olioDuan/CiteDeck.git
 cd CiteDeck
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e .
 
-citedeck index    # embeds the two bundled sample decks in data/slides/
-citedeck serve    # opens the web UI at http://127.0.0.1:7860
+citedeck index    # indexes the sample decks in data/slides/
+citedeck serve    # http://127.0.0.1:7860
 ```
 
-Try *"What is the gradient descent update rule?"*. To use your own material, drop PDFs into
-`data/slides/` (or point `CITEDECK_SLIDES_DIR` elsewhere) and run `citedeck index` again.
+Try *"What is the gradient descent update rule?"* or *"What does detached HEAD mean?"*.
 
-> The first `index` run downloads the embedding model from Hugging Face (~90 MB).
-> Make sure Ollama is running (`ollama serve` or the desktop app) before `serve`.
+To use your own slides, put the PDFs in `data/slides/` (or point `CITEDECK_SLIDES_DIR` at
+another folder) and run `citedeck index` again. Files named like `Lecture03.pdf` or
+`Lec3_intro.pdf` are cited as `Lec 03` and `Lec 3`. Anything else is cited by its file name.
+Only text is read, so scanned decks need OCR first.
 
-## Usage
+## Commands
 
-| Command | What it does |
+| Command | |
 | :-- | :-- |
-| `citedeck index` | Parse every PDF in the slides directory and build the FAISS index |
-| `citedeck serve [--host H] [--port P] [--share]` | Launch the Gradio UI (Chat / PCA Maps / Evaluation tabs) |
-| `citedeck eval [-k 1 3 5 10]` | Lecture-level Recall@K on a labeled question set → CSV |
-| `citedeck viz` | Render PCA maps of slide embeddings → PNG |
+| `citedeck index` | Read every PDF in the slides folder and build the index |
+| `citedeck serve [--host H] [--port P] [--share]` | Start the web UI |
+| `citedeck eval [-k 1 3 5 10]` | Score retrieval on a labeled question set |
+| `citedeck viz` | Plot a 2D map of the slide embeddings |
 
-Each command has a matching `make` target (`make index`, `make serve`, …); run `make help`.
+`make help` lists shortcuts for these and for the development tasks.
 
-### Configuration
+## Configuration
 
-Settings come from environment variables or a `.env` file (`cp .env.example .env`).
+Set environment variables, or copy `.env.example` to `.env` and edit it.
 
-| Variable | Default | Purpose |
+| Variable | Default | |
 | :-- | :-- | :-- |
-| `CITEDECK_SLIDES_DIR` | `data/slides` | Folder of PDF decks to index |
-| `CITEDECK_INDEX_NAME` | `default_faiss` | Index name under `CITEDECK_INDEX_DIR` (`data/indexes`) |
-| `CITEDECK_DOMAIN_NAME` | `the course covered by these slides` | Inserted into the system prompt |
-| `CITEDECK_LLM_MODEL` | `deepseek-r1:8b` | Any chat model available in your Ollama |
-| `CITEDECK_EMBED_MODEL` | `all-MiniLM-L6-v2` | Any sentence-transformers model |
-| `CITEDECK_TOP_K` | `8` | Slides retrieved per question |
-| `CITEDECK_QUIZ_ENABLED` | `true` | Append the self-quiz to answers |
-| `CITEDECK_STRIP_HEADER_PATTERNS` | *(empty)* | Comma-separated header/footer text to remove from slides |
-| `CITEDECK_EVAL_QUESTIONS` | `data/benchmarks/sample_eval_questions.json` | Question set used by `eval` |
+| `CITEDECK_SLIDES_DIR` | `data/slides` | Folder with the PDFs |
+| `CITEDECK_INDEX_NAME` | `default_faiss` | Use a different name per collection to keep several indexes |
+| `CITEDECK_DOMAIN_NAME` | `the material in these slides` | Tells the model what the slides are about |
+| `CITEDECK_LLM_MODEL` | `deepseek-r1:8b` | Any chat model in your Ollama |
+| `CITEDECK_NUM_CTX` | `8192` | Context window requested from Ollama. Lower it if you run out of memory |
+| `CITEDECK_EMBED_MODEL` | `all-MiniLM-L6-v2` | Any sentence-transformers model. Re-index after changing it |
+| `CITEDECK_TOP_K` | `8` | Slides given to the model per question |
+| `CITEDECK_QUIZ_ENABLED` | `true` | Turn the quiz off to halve the number of LLM calls |
+| `CITEDECK_STRIP_HEADER_PATTERNS` | | Comma-separated header or footer text to ignore |
+| `CITEDECK_EVAL_QUESTIONS` | `data/benchmarks/sample_questions.json` | Question set for `citedeck eval` |
 
-Deck files named like `Lecture03.pdf` or `Lec3_intro.pdf` are cited as `Lec 3`; any other
-name is cited by its filename. A whole profile can be loaded with
-`CITEDECK_ENV_FILE=path/to/file.env`.
+`CITEDECK_ENV_FILE=path/to/file.env` loads a whole profile. If Ollama runs on another
+machine, set its own `OLLAMA_HOST` variable.
 
-## Benchmark: 15-lecture machine-learning course
+The default embedding model is English-only. For slides in other languages, or questions in
+a different language than the slides, use a multilingual one such as
+`paraphrase-multilingual-MiniLM-L12-v2`.
 
-CiteDeck is benchmarked on the slides of a 15-lecture graduate ML course (835 slides after
-cleaning). The slides are not redistributed; the configuration and labeled questions needed
-to reproduce the run are in [`configs/ml-course.env`](configs/ml-course.env) and
-[`data/benchmarks/`](data/benchmarks/).
+## How it works
 
-**Retrieval.** Lecture-level Recall@K on the labeled exam-style question set:
+```mermaid
+flowchart LR
+    A["PDFs"] --> B["One chunk<br/>per slide"] --> D[("FAISS<br/>index")]
+    Q["Question"] --> G{"On topic?"}
+    G -- no --> X["Say so,<br/>skip the LLM"]
+    G -- yes --> R["Top 8 slides"]
+    D -.-> R
+    R --> L["LLM via Ollama"] --> C["Check citations"] --> U["Answer, cited<br/>slides, quiz"]
+```
+
+A slide is already a self-contained unit, so CiteDeck never splits or merges them. That is
+what makes an exact citation possible. The citation check confirms that the slide was among
+those the model saw. Whether it really backs up the sentence is for you to judge, which is why
+the slide is right there. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) goes through each step.
+
+## Retrieval benchmark
+
+Measured on 15 machine-learning decks (835 slides) with one question per topic. The score is
+the share of questions where a slide from the right deck shows up in the top K:
 
 | K | 1 | 3 | 5 | 10 |
 | :-- | :--: | :--: | :--: | :--: |
 | Recall@K | 0.933 (14/15) | 1.000 | 1.000 | 1.000 |
 
-Metric definition and reproduction steps: [docs/EVALUATION.md](docs/EVALUATION.md).
+The mean reciprocal rank is 0.956. [docs/EVALUATION.md](docs/EVALUATION.md) has the method
+and explains how to score your own slides.
 
-**Embedding space.** Slides from the same lecture cluster together, and the lecture
-centroids roughly follow the syllabus order:
+This is what the embeddings of those decks look like, projected to two dimensions:
 
-<p align="center">
-  <img src="docs/assets/pca_slides.png" width="49%" alt="PCA of slide embeddings">
-  <img src="docs/assets/pca_deck_centers.png" width="45%" alt="PCA of lecture centroids">
-</p>
-
-<details>
-<summary><b>More screenshots</b></summary>
-<br>
-
-| Self-quiz with cited explanation | Formula question (LaTeX rendering) |
-| :--: | :--: |
-| <img src="docs/assets/demo_self_quiz.png" width="420"> | <img src="docs/assets/demo_formula.png" width="420"> |
-| **Off-topic question** | **Invalid input (`test`)** |
-| <img src="docs/assets/demo_guardrail_offtopic.png" width="420"> | <img src="docs/assets/demo_guardrail_invalid.png" width="420"> |
-| **PCA Maps tab** | **Evaluation tab** |
-| <img src="docs/assets/ui_pca_tab.png" width="420"> | <img src="docs/assets/ui_eval_tab.png" width="420"> |
-
-</details>
+<img src="docs/assets/embedding_map.png" width="860" alt="PCA of 835 slide embeddings, and the average of each deck">
 
 ## Roadmap
 
-- [x] v1.0: installable package, CLI, configuration, tests and CI
-- [ ] Adaptive query guardrail (vocabulary learned from the indexed decks)
-- [ ] Hybrid retrieval (BM25 + dense, reciprocal-rank fusion) and cross-encoder reranking
-- [ ] Multi-turn chat with query rewriting; streaming responses
-- [ ] Slide-level and answer-level evaluation (MRR/nDCG, faithfulness)
-- [ ] Pluggable LLM backends (Ollama, OpenAI-compatible, vLLM)
-- [ ] Migrate off the deprecated `langchain-community` integrations
-
-## Project layout
-
-```text
-src/citedeck/
-├── config.py           # Settings from env / .env
-├── cli.py              # `citedeck` command
-├── ingestion/          # PDF loading & cleaning, embeddings, FAISS index
-├── rag/                # guardrail, retrieval, prompts, answer + quiz generation
-├── evaluation/         # Recall@K evaluation, PCA visualisation
-└── ui/gradio_app.py    # web UI
-data/
-├── slides/             # your PDFs (two sample decks included)
-├── benchmarks/         # labeled questions + published case-study results
-├── indexes/            # generated, git-ignored
-└── artifacts/          # generated plots and CSVs, git-ignored
-```
+- [ ] Follow-up questions
+- [ ] Hybrid search (BM25 + embeddings) and reranking
+- [ ] More backends: OpenAI-compatible APIs, vLLM
+- [ ] A larger question set with slide-level labels
 
 ## Development
 
 ```bash
 pip install -e ".[dev]"
-make lint test     # ruff + pytest; no Ollama or model download needed
+make lint test     # needs neither Ollama nor the embedding model
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).

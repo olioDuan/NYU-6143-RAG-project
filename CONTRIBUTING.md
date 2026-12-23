@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in CiteDeck! Bug reports, ideas and pull requests are welcome.
+Bug reports, ideas and pull requests are welcome.
 
 ## Development setup
 
@@ -27,7 +27,7 @@ To try the app end to end you also need [Ollama](https://ollama.com) with
 - Keep each PR focused on one change, and add or update tests when behavior changes.
 - `make lint test` should pass; CI runs the same checks.
 - If a change affects retrieval or prompts, mention how it moves the
-  `citedeck eval` numbers on the sample set (or your own).
+  `citedeck eval` numbers, on the sample set or on your own slides.
 - Commit messages: short imperative summary (`Add BM25 retriever`, `Fix page offset in citations`).
 
 ## Reporting bugs

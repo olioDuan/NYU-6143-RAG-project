@@ -1,258 +1,159 @@
-"""Gradio web UI with three tabs: Chat, PCA Maps and Evaluation."""
+"""Web UI: chat with the cited slides next to it, plus two diagnostic tabs."""
 
 from __future__ import annotations
 
-import csv
+import io
 import logging
+from collections.abc import Iterator
+from functools import lru_cache
 from pathlib import Path
 
 import gradio as gr
-from langchain_community.vectorstores import FAISS
+from PIL import Image
 
 from citedeck.config import settings
-from citedeck.evaluation import retrieval_eval, visualize
-from citedeck.ingestion.indexer import load_index
-from citedeck.rag.pipeline import rag_answer
+from citedeck.errors import CiteDeckError
+from citedeck.evaluation import plots, retrieval
+from citedeck.ingestion.index import SlideIndex
+from citedeck.ingestion.loader import Slide, render_slide
+from citedeck.rag.pipeline import answer_question
 
 logger = logging.getLogger(__name__)
 
-FAVICON = Path("docs/assets/favicon.png")
+FAVICON = Path(__file__).parent / "assets" / "favicon.png"
 
-# Gradio 6 moved `theme` / `css` from the Blocks constructor to `launch()`.
-_GRADIO_MAJOR = int(gr.__version__.split(".")[0])
-
-CUSTOM_CSS = """
-button.selected, button.tab_button {
-    font-size: 20px !important;
-    font-weight: bold !important;
-    padding: 10px 20px !important;
-}
-button.selected {
-    color: #2563eb !important;
-    border-color: #2563eb !important;
-}
+CSS = """
+.app-title { margin-bottom: 0 }
+.app-title p { color: var(--body-text-color-subdued) }
+.cited .thumbnail-item { aspect-ratio: 16 / 9 }
 """
 
-CHAT_DESCRIPTION = (
-    "Local retrieval-augmented QA over your PDF slide decks.\n\n"
-    "How to use:\n"
-    "- Ask concrete questions about the slide content, for example:\n"
-    '  (1) "What is backpropagation and where is it used?"\n'
-    '  (2) "How is PCA applied in this course?"\n'
-    '  (3) "Explain the difference between training error and test error."\n'
-    '- Avoid vague inputs like "test" or off-topic questions such as "how to make a pizza".\n\n'
-    "For each valid question, the system retrieves the most relevant slides, generates an "
-    "answer with slide-level citations (e.g., (Lec 05, Slide 11)), and produces a short "
-    "self-quiz to help you check your understanding."
-)
+LATEX_DELIMITERS = [
+    {"left": "$$", "right": "$$", "display": True},
+    {"left": "\\[", "right": "\\]", "display": True},
+    {"left": "\\(", "right": "\\)", "display": False},
+]
+
+TABLE_HEADERS = ["#", "Question", "Gold deck", "Deck rank", "Slide rank"]
 
 
-# --------------------------------------------------------------------------- chat
+@lru_cache(maxsize=64)
+def _slide_image(slide: Slide) -> Image.Image | None:
+    png = render_slide(slide)
+    return Image.open(io.BytesIO(png)) if png else None
 
 
-def make_respond(vectorstore: FAISS):
-    """Build the ChatInterface callback bound to a loaded vector store."""
+def _gallery(slides: list[Slide]) -> list[tuple[Image.Image, str]]:
+    images = [(_slide_image(s), s.citation) for s in slides]
+    return [(image, caption) for image, caption in images if image]
 
-    def respond(message: str, history) -> str:
-        if not message or not message.strip():
-            return "Please enter a question about the indexed slides."
 
-        answer, docs = rag_answer(message, vectorstore, chat_history=[])
+def make_respond(index: SlideIndex):
+    def respond(message: str, _history: list) -> Iterator[tuple[str, list]]:
+        if not message.strip():
+            yield "Type a question first.", []
+            return
+        try:
+            for reply in answer_question(message, index):
+                yield reply.text, _gallery(reply.cited)
+        except CiteDeckError as e:
+            yield str(e), []
+            return
 
-        logger.info("Question: %s | retrieved %d slides", message, len(docs))
-        if not docs:
-            logger.debug("No documents retrieved (guardrail rejected or empty index).")
-        for i, doc in enumerate(docs, start=1):
-            source = doc.metadata.get("source", "unknown")
-            slide = doc.metadata.get("page", "unknown")
-            preview = doc.page_content[:100].replace("\n", " ")
-            logger.debug("  #%d [%s | Slide %s] %s...", i, source, slide, preview)
-        logger.debug("Answer: %s", answer)
-
-        return answer
+        logger.info(
+            "%r: %d slides retrieved, %d cited", message, len(reply.retrieved), len(reply.cited)
+        )
+        for slide in reply.retrieved:
+            logger.debug("  %s (%s)", slide.citation, slide.source)
 
     return respond
 
 
-# ---------------------------------------------------------------------- PCA tab
-
-
-def load_pca(force: bool = False):
-    """Show existing PCA plots; recompute when missing or ``force=True``."""
-    img1, img2 = visualize.slides_plot_path(), visualize.centers_plot_path()
-
-    if force or not img1.exists() or not img2.exists():
-        visualize.main()
-
-    status_text = "\n".join(
-        [
-            f"PCA slide-level: {'OK' if img1.exists() else 'MISSING'} ({img1.name})",
-            f"PCA deck-centers: {'OK' if img2.exists() else 'MISSING'} ({img2.name})",
-        ]
-    )
-    return (
-        status_text,
-        str(img1) if img1.exists() else None,
-        str(img2) if img2.exists() else None,
-    )
-
-
-# ----------------------------------------------------------------- evaluation tab
-
-
-def _read_csv(path: Path) -> tuple[list[str], list[list[str]]]:
-    with open(path, encoding="utf-8") as f:
-        rows = list(csv.reader(f))
-    if not rows:
-        return [], []
-    return rows[0], rows[1:]
-
-
-def _compute_recall(headers: list[str], rows: list[list[str]]) -> dict[int, float]:
-    """Recall@K from the ``hit@K`` columns of an evaluation CSV."""
-    hit_cols: dict[int, int] = {}
-    for i, h in enumerate(headers):
-        if h.startswith("hit@"):
-            try:
-                hit_cols[int(h.split("@", 1)[1])] = i
-            except ValueError:
-                pass
-
-    recalls: dict[int, float] = {}
-    n = len(rows)
-    for k in sorted(hit_cols):
-        col = hit_cols[k]
-        if n == 0:
-            recalls[k] = 0.0
-            continue
-        s = 0
-        for r in rows:
-            try:
-                s += int(r[col])
-            except (ValueError, IndexError):
-                pass
-        recalls[k] = s / n
-    return recalls
-
-
-def _plot_recall(recalls: dict[int, float], out_path: Path) -> None:
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    ks = sorted(recalls)
-    plt.figure(figsize=(5.5, 3.5))
-    plt.bar([str(k) for k in ks], [recalls[k] for k in ks])
-    plt.ylim(0, 1.0)
-    plt.xlabel("K")
-    plt.ylabel("Recall@K")
-    plt.title("Retrieval Recall@K")
-    plt.tight_layout()
-    plt.savefig(out_path, dpi=200)
-    plt.close()
-
-
-def load_eval(force: bool = False):
-    """Show existing evaluation results; re-run retrieval eval when missing or
-    ``force=True``. The Recall@K plot is derived from the CSV only."""
-    eval_csv = retrieval_eval.result_csv_path()
-    eval_plot = settings.artifacts_dir / "recall_at_k.png"
-    settings.artifacts_dir.mkdir(parents=True, exist_ok=True)
-
-    if force or not eval_csv.exists():
-        retrieval_eval.main()
-
-    if not eval_csv.exists():
-        return "Evaluation CSV missing.", [], None
-
-    headers, rows = _read_csv(eval_csv)
-    recalls = _compute_recall(headers, rows)
-
-    if force or not eval_plot.exists():
-        _plot_recall(recalls, eval_plot)
-
-    summary_lines = [f"Total questions: {len(rows)}"]
-    summary_lines += [f"Recall@{k}: {recalls[k]:.3f}" for k in sorted(recalls)]
-
-    table = [headers] + rows
-    return "\n".join(summary_lines), table, str(eval_plot) if eval_plot.exists() else None
-
-
-# --------------------------------------------------------------------- layout
-
-
-def build_pca_tab() -> gr.Blocks:
-    with gr.Blocks() as demo:
-        gr.Markdown("## PCA Visualization")
-        status = gr.Markdown("Loading PCA artifacts...")
-        img1 = gr.Image(label="Slide-level PCA", type="filepath")
-        img2 = gr.Image(label="Deck centers PCA", type="filepath")
-
-        refresh_btn = gr.Button("Refresh PCA (recompute)")
-        refresh_btn.click(fn=lambda: load_pca(force=True), outputs=[status, img1, img2])
-        demo.load(fn=lambda: load_pca(force=False), outputs=[status, img1, img2])
-    return demo
-
-
-def build_eval_tab() -> gr.Blocks:
-    with gr.Blocks() as demo:
-        gr.Markdown("## Retrieval Evaluation")
-        summary = gr.Markdown("Loading evaluation artifacts...")
-        plot = gr.Image(label="Recall@K", type="filepath")
-        table = gr.Dataframe(label="Detailed Results (CSV)", interactive=False, wrap=True)
-
-        refresh_btn = gr.Button("Refresh Evaluation (re-run)")
-        refresh_btn.click(fn=lambda: load_eval(force=True), outputs=[summary, table, plot])
-        demo.load(fn=lambda: load_eval(force=False), outputs=[summary, table, plot])
-    return demo
-
-
-def build_app(vectorstore: FAISS) -> tuple[gr.Blocks, dict]:
-    """Assemble the UI. Returns the Blocks and the kwargs to pass to ``launch``."""
-    title = f"{settings.app_name}: Slide QA & Self-Quiz"
-
-    chat_ui = gr.ChatInterface(
-        fn=make_respond(vectorstore),
-        title=title,
-        description=CHAT_DESCRIPTION,
-    )
-    pca_ui = build_pca_tab()
-    eval_ui = build_eval_tab()
-
-    theme = gr.themes.Soft(font=["ui-sans-serif", "system-ui", "sans-serif"])
-    style = {"theme": theme, "css": CUSTOM_CSS}
-    blocks_kwargs = style if _GRADIO_MAJOR < 6 else {}
-    launch_kwargs = style if _GRADIO_MAJOR >= 6 else {}
-
-    with gr.Blocks(title=settings.app_name, **blocks_kwargs) as demo:
-        gr.Markdown(f"# {settings.app_name}", elem_classes=["center-text"])
-        with gr.Tabs():
-            with gr.Tab("💬 Chat"):
-                chat_ui.render()
-            with gr.Tab("🗺️ PCA Maps"):
-                pca_ui.render()
-            with gr.Tab("📊 Evaluation"):
-                eval_ui.render()
-
-    return demo, launch_kwargs
-
-
-def main(host: str = "127.0.0.1", port: int | None = None, share: bool = False) -> int:
-    if not settings.index_path.exists():
-        logger.error(
-            "No index found at %s. Build one first with `citedeck index` (or `make index`).",
-            settings.index_path,
+def _chat_tab(index: SlideIndex) -> None:
+    with gr.Row(equal_height=False):
+        cited = gr.Gallery(
+            label="Cited slides",
+            columns=1,
+            height=620,
+            object_fit="contain",
+            elem_classes="cited",
+            render=False,
         )
-        return 1
+        with gr.Column(scale=3):
+            gr.ChatInterface(
+                fn=make_respond(index),
+                chatbot=gr.Chatbot(
+                    show_label=False,
+                    height=560,
+                    latex_delimiters=LATEX_DELIMITERS,
+                    buttons=["copy"],
+                    placeholder="Ask about anything on the slides.",
+                ),
+                additional_outputs=[cited],
+                analytics_enabled=False,
+            )
+        with gr.Column(scale=2):
+            cited.render()
 
-    vectorstore = load_index()
-    demo, launch_kwargs = build_app(vectorstore)
+
+def _map_tab(index: SlideIndex) -> None:
+    gr.Markdown("Slide embeddings projected to two dimensions. Similar slides sit close together.")
+    button = gr.Button("Draw the map")
+    image = gr.Image(show_label=False, type="filepath", buttons=["download", "fullscreen"])
+
+    def draw() -> str:
+        try:
+            return str(plots.plot_embedding_map(index))
+        except CiteDeckError as e:
+            raise gr.Error(str(e)) from None
+
+    button.click(draw, outputs=image)
+
+
+def _eval_tab(index: SlideIndex) -> None:
+    gr.Markdown(f"Runs the questions in `{settings.eval_questions.name}` through the retriever.")
+    button = gr.Button("Run the evaluation")
+    summary = gr.Markdown()
+    chart = gr.Plot(show_label=False)
+    table = gr.Dataframe(headers=TABLE_HEADERS, interactive=False, wrap=True)
+
+    def run():
+        try:
+            scores, rows = retrieval.run(index)
+        except CiteDeckError as e:
+            raise gr.Error(str(e)) from None
+        keys = ["id", "question", "gold_deck", "deck_rank", "slide_rank"]
+        cells = [["-" if r[k] is None else r[k] for k in keys] for r in rows]
+        text = f"**{scores.questions}** questions, MRR **{scores.mrr:.3f}**"
+        return text, plots.plot_recall(scores), cells
+
+    button.click(run, outputs=[summary, chart, table])
+
+
+def build_app(index: SlideIndex) -> gr.Blocks:
+    # Gradio phones home by default, which would break the "runs locally" promise.
+    with gr.Blocks(title=settings.app_name, analytics_enabled=False, fill_width=True) as demo:
+        gr.Markdown(
+            f"# {settings.app_name}\n{len(index.slides)} slides from {len(index.decks)} decks",
+            elem_classes="app-title",
+        )
+        with gr.Tab("Chat"):
+            _chat_tab(index)
+        with gr.Tab("Embedding map"):
+            _map_tab(index)
+        with gr.Tab("Evaluation"):
+            _eval_tab(index)
+    return demo
+
+
+def main(host: str = "127.0.0.1", port: int | None = None, share: bool = False) -> None:
+    demo = build_app(SlideIndex.load())
     demo.launch(
         server_name=host,
         server_port=port,
         share=share,
-        favicon_path=str(FAVICON) if FAVICON.exists() else None,
-        **launch_kwargs,
+        favicon_path=FAVICON,
+        theme=gr.themes.Soft(font=["ui-sans-serif", "system-ui", "sans-serif"]),
+        css=CSS,
+        footer_links=[],
     )
-    return 0

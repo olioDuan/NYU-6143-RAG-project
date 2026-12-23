@@ -1,0 +1,16 @@
+id,question,gold_deck,deck_rank,top_decks
+1,What parameters are estimated in a Simple Linear Regression model?,Lec 02,1,Lec 02; Lec 03; Lec 02; Lec 02; Lec 02; Lec 04; Lec 03; Lec 04; Lec 04; Lec 05
+2,How do you write the Multiple Linear Regression model in matrix notation?,Lec 03,1,Lec 03; Lec 03; Lec 03; Lec 03; Lec 03; Lec 03; Lec 03; Lec 03; Lec 03; Lec 03
+3,What is the Bias-Variance Tradeoff?,Lec 04,1,Lec 04; Lec 04; Lec 04; Lec 08; Lec 08; Lec 08; Lec 08; Lec 04; Lec 04; Lec 04
+4,Which regularization method (Ridge or Lasso) favors sparse coefficients where many are zero?,Lec 05,1,Lec 05; Lec 05; Lec 05; Lec 05; Lec 05; Lec 05; Lec 09; Lec 05; Lec 06; Lec 05
+5,What represents the probability P(y=1|x) in Logistic Regression?,Lec 06,1,Lec 06; Lec 07; Lec 06; Lec 06; Lec 07; Lec 08; Lec 06; Lec 06; Lec 06; Lec 06
+6,What is the update rule for Gradient Descent?,Lec 07,1,Lec 07; Lec 07; Lec 07; Lec 07; Lec 07; Lec 07; Lec 07; Lec 09; Lec 07; Lec 09
+7,What is the Hinge Loss function used in SVM?,Lec 08,1,Lec 08; Lec 08; Lec 08; Lec 08; Lec 08; Lec 08; Lec 08; Lec 08; Lec 08; Lec 08
+8,What is Backpropagation?,Lec 09,1,Lec 09; Lec 10; Lec 09; Lec 09; Lec 09; Lec 09; Lec 09; Lec 09; Lec 07; Lec 09
+9,What acts as a feature detector in Convolutional Neural Networks?,Lec 10,1,Lec 10; Lec 10; Lec 10; Lec 10; Lec 10; Lec 10; Lec 10; Lec 15; Lec 10; Lec 10
+10,What is the purpose of Max Pooling layers?,Lec 10,1,Lec 10; Lec 10; Lec 10; Lec 10; Lec 10; Lec 10; Lec 12; Lec 10; Lec 10; Lec 10
+11,How do we compute the Principal Components (PCA) of a data matrix?,Lec 11,3,Lec 03; Lec 15; Lec 11; Lec 11; Lec 11; Lec 11; Lec 13; Lec 11; Lec 11; Lec 03
+12,What dataset is commonly used for movie sentiment analysis?,Lec 12,1,Lec 12; Lec 12; Lec 12; Lec 02; Lec 12; Lec 03; Lec 12; Lec 01; Lec 12; Lec 12
+13,Describe the K-Means clustering algorithm steps.,Lec 13,1,Lec 13; Lec 15; Lec 13; Lec 13; Lec 13; Lec 13; Lec 13; Lec 13; Lec 13; Lec 13
+14,What is the difference between Bagging and Random Forest?,Lec 14,1,Lec 14; Lec 14; Lec 14; Lec 14; Lec 15; Lec 14; Lec 14; Lec 14; Lec 14; Lec 14
+15,What is Out-of-Bag (OOB) error?,Lec 14,1,Lec 14; Lec 14; Lec 05; Lec 08; Lec 14; Lec 14; Lec 08; Lec 08; Lec 14; Lec 04
